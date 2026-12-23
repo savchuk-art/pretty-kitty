@@ -697,10 +697,11 @@ function menuScreen() {
   for (let i = 0; i < 10; i++) { const y = 40 + i * 54; g.strokeStyle = '#8fb3c4'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); text('' + (90 - i * 10), 22, y - 13, 15, '#8fb3c4', 'left'); }
   if (MUGL.body) mugCat(300, H + 10 + (1 - backOut((t - 0.15) / 0.6)) * 520, 478); else text('PRETTY KITTY', 300, 270, 54, C.pink, 'center', 8);
   const pop = backOut((t - 0.45) / 0.45);
-  if (pop > 0) {                                                               // the card pops in, then keeps jerking from side to side
+  if (pop > 0) {                                                               // the cat's speech bubble pops out, then keeps jerking from side to side
     const live = clamp((t - 0.9) / 0.3, 0, 1);
-    g.save(); g.translate(750 + snap(T, 0.9, 1) * 4 * live, 273 + snap(T, 0.9, 2) * 3 * live); g.rotate(snap(T, 0.9, 3) * 0.04 * live); g.scale(pop, pop); g.translate(-750, -273);
-    rr(590, 157, 320, 250, 34); g.fillStyle = 'rgba(42,32,48,.85)'; g.fill(); R(590, 148, 320, 250, C.paper, 34, 5);
+    g.save(); g.translate(750 + snap(T, 0.9, 1) * 4 * live, 273 + snap(T, 0.9, 2) * 3 * live); g.rotate(snap(T, 0.9, 3) * 0.04 * live); g.translate(-236, 12); g.scale(pop, pop); g.translate(236, -12); g.translate(-750, -273);   // it grows out of the tail, by the cat's mouth
+    rr(582, 157, 336, 250, 46); g.fillStyle = 'rgba(42,32,48,.85)'; g.fill();
+    poly([[590, 243], [590, 299], [514, 285]]); fillStroke('#fff', 5); rr(582, 148, 336, 250, 46); fillStroke('#fff', 5); g.fillStyle = '#fff'; g.fillRect(578.5, 252, 8, 42);
     text('Be bad.', 750, 206, 32, INK); text("Don't get caught.", 750, 240, 21, C.pink);
     text('Pick a cat, pick a room,', 750, 272, 14, '#6b5a70'); text('win its prize.', 750, 290, 14, '#6b5a70');
     const [bx, by, bw, bh] = MENUBTN, p = (T * 1.5) % 1, thump = 0.075 * Math.exp(-p * 11) + (p > 0.2 ? 0.05 * Math.exp(-(p - 0.2) * 13) : 0);   // the button beats like an angry heart
