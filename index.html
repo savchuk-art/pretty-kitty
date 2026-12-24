@@ -117,6 +117,7 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault(); ac() && AC.state === 'suspended' && AC.resume();
   const [x, y] = pos(e);
   if (state === 'intro') return;   // a tap never skips the logo animation
+  if (state === 'bye') { if (byeT > 0.5 && byeBtnAt(x, y)) { state = 'select'; selT = 0; hoverIdx = -1; byeHov = false; } return; }
   if (state === 'menu') { if (menuT < 0.6) return; state = 'select'; selT = 0; resumeLevel = savedLevel; hoverBtn = false; return; }
   if (state === 'select') { const i = cardAt(x, y); if (i >= 0) { skinIdx = i; store.set('pk_cat', i); enterRooms(); } return; }
   if (state === 'rooms') { if (roomT < 0.35) return; if (x >= BACKBTN[0] - 6 && x <= BACKBTN[0] + BACKBTN[2] + 6 && y >= BACKBTN[1] - 8 && y <= BACKBTN[1] + BACKBTN[3] + 8) { state = 'select'; selT = 0; hoverIdx = -1; return; } const i = roomAt(x, y); if (i >= 0) { hoverRoom = -1; startLevel(i); } return; }
@@ -129,15 +130,15 @@ cv.addEventListener('pointerdown', e => {
   const dx = x / DS, dy = y / DS;
   if (Math.hypot(dx - BTN.sound[0], dy - BTN.sound[1]) < 32) { muted = !muted; return; }
   if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) { paused = true; release(); return; }
-  if (Math.hypot(dx - BTN.exit[0], dy - BTN.exit[1]) < 30) { release(); paused = false; state = 'menu'; return; }   // exit: back to the start screen, prizes and room stay saved
+  if (Math.hypot(dx - BTN.exit[0], dy - BTN.exit[1]) < 30) { release(); paused = false; state = 'bye'; byeT = 0; byeHov = false; return; }   // exit: a closing page; prizes and room stay saved
   const t = thingAt(dx, dy);
   if (t && owner.spotted && owner.phase === 'look') { beep(200, 0.08, 'square', 0.04); return; }
   if (t) { if (owner.phase === 'look') owner.grace = Math.max(owner.grace, 0.25); cat.target = t; cat.holding = true; activePointer = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
 });
-cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const [x, y] = pos(e); if (state === 'select') hoverIdx = cardAt(x, y); if (state === 'rooms') hoverRoom = roomAt(x, y); hoverBtn = state === 'menu' && menuBtnAt(x, y); });
+cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const [x, y] = pos(e); if (state === 'select') hoverIdx = cardAt(x, y); if (state === 'rooms') hoverRoom = roomAt(x, y); hoverBtn = state === 'menu' && menuBtnAt(x, y); byeHov = state === 'bye' && byeBtnAt(x, y); });
 function release(e) { if (e && e.pointerId != null && activePointer != null && e.pointerId !== activePointer) return; activePointer = null; cat.holding = false; cat.acting = false; }
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
-cv.addEventListener('pointerleave', () => { hoverIdx = -1; hoverRoom = -1; hoverBtn = false; });
+cv.addEventListener('pointerleave', () => { hoverIdx = -1; hoverRoom = -1; hoverBtn = false; byeHov = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'selectstart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });   // no zoom, scroll or selection while a finger is held down
 document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); if (state === 'play') paused = true; } });
@@ -151,6 +152,7 @@ function update(dt) {
   if (introFade > 0) introFade = Math.max(0, introFade - dt * 2.5);
   if (state === 'intro') { introUpdate(dt); return; }
   if (state === 'menu') menuUpdate(dt); else { menuT = 0; menuHov = 0; }
+  if (state === 'bye') { byeT += dt; return; }
   particles = particles.filter(p => (p.life -= dt) > 0);
   particles.forEach(p => { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 6; if (p.y > FLOOR + 30 && p.g) { p.y = FLOOR + 30; p.vy *= -0.35; p.vx *= 0.6; } });
   shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt * 1.5);
@@ -539,6 +541,31 @@ function selectScreen() {
   rr(W / 2 - 250, 483, 500, 34, 17); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
   text(hoverIdx >= 0 ? CATS[hoverIdx].name + ' looks innocent. Click to play.' : 'They all play the same. Pick the face you want to blame.', W / 2, 501, 16, INK);
 }
+/* closing page: where the exit button leads. A link to the portfolio can be added here later as a second button. */
+let byeT = 0, byeHov = false;
+const BYEBTN = [W / 2, 466, 236, 52];
+function byeBtnAt(x, y) { return Math.abs(x - BYEBTN[0]) < BYEBTN[2] / 2 + 10 && Math.abs(y - BYEBTN[1]) < BYEBTN[3] / 2 + 12; }
+function byeScreen() {
+  const S = CATS[skinIdx], t = byeT, n = (prizes & 1) + (prizes >> 1 & 1) + (prizes >> 2 & 1);
+  catBg();
+  g.save(); g.translate(W / 2, 58 - (1 - clamp(t / 0.3, 0, 1)) * 30); g.globalAlpha = clamp(t / 0.3, 0, 1); g.rotate(-0.012 + Math.sin(T * 1.5) * 0.006);
+  text('Thanks for playing!', 0, 5, 46, INK, 'center', 10); text('Thanks for playing!', 0, 0, 46, '#fff', 'center', 10); g.restore();
+  const pop = backOut((t - 0.15) / 0.45);
+  if (pop > 0) { g.save(); g.translate(W / 2, 208); g.scale(pop, pop);
+    ell(0, 7, 96, 96); g.fillStyle = HEADSHADE[skinIdx]; g.fill(); ell(0, 0, 96, 96); g.fillStyle = S.c1; g.fill(); g.lineWidth = 6; g.strokeStyle = HEADRIM[skinIdx]; g.stroke(); ell(0, 0, 76, 76); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
+    drawCatAt(-4, 76 + Math.sin(T * 2.2) * 2, 1, 1.22, S, { acting: false, innocent: true, swipe: 0, halo: true }); g.restore(); }
+  const a = clamp((t - 0.45) / 0.3, 0, 1);
+  g.save(); g.globalAlpha = a;
+  text(S.name + ' was never here.', W / 2, 334, 26, INK);
+  text(n === 3 ? 'You won every prize!' : n ? 'You won ' + n + ' of 3 prizes. The rest are still waiting.' : 'No prizes yet. Come back and be worse.', W / 2, 364, 16, '#0b5d55');
+  for (let i = 0; i < 3; i++) { const x = W / 2 - 58 + i * 58, won = prizes >> i & 1; ell(x, 407, 21, 21); g.fillStyle = '#0b8f81'; g.fill(); ell(x, 404, 21, 21); g.fillStyle = won ? '#fff' : '#bfeee7'; g.fill(); if (won) prize(i, x, 404, 0.62); else text('?', x, 406, 20, '#4fb8ab'); }
+  g.restore();
+  const bs = (byeHov ? 1.07 : 1) * backOut((t - 0.6) / 0.4);
+  if (bs > 0) { const [bx, by, bw, bh] = BYEBTN; g.save(); g.translate(bx, by); g.scale(bs, bs);
+    rr(-bw / 2, -bh / 2 + 6, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); rr(-bw / 2, -bh / 2, bw, bh, bh / 2); g.fillStyle = '#fff06b'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+    rr(-bw / 2 + 14, -bh / 2 + 7, bw - 28, 11, 6); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
+    text('PLAY AGAIN', 0, 3, 25, INK); g.restore(); }
+}
 function cardAt(x, y) { for (let i = 0; i < CATS.length; i++) { const [cx, cy, w, h] = CARD(i); if (x >= cx && x <= cx + w && y >= cy - 10 && y <= cy + h + 8) return i; } return -1; }
 
 const ICON = { vase: 'M9,3 h6 M10,3 v4 q-5,4 -3,10 q1,4 5,4 q4,0 5,-4 q2,-6 -3,-10 v-4', plant: 'M12,21 v-9 M12,14 q-7,-1 -7,-8 q7,0 7,8 M12,12 q0,-8 7,-8 q0,8 -7,8',
@@ -609,6 +636,7 @@ function panel(title, col, lines, btn) {
 function draw() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (state === 'intro') { drawIntro(); return; }
+  if (state === 'bye') { byeScreen(); return; }
   if (state === 'menu') { menuScreen(); if (introFade > 0) { g.fillStyle = 'rgba(255,247,234,' + introFade + ')'; g.fillRect(0, 0, W, H); } return; }
   g.save();
   if (shake > 0) g.translate(rnd(-6, 6) * shake * 3, rnd(-6, 6) * shake * 3);
