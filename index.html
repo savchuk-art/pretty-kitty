@@ -510,19 +510,21 @@ function catBg() {
   ell(142, 555, 262 + Math.sin(T * 0.7) * 8, 180 + Math.cos(T * 0.7) * 6); g.fillStyle = '#0fae9d'; g.fill();
   ell(870, 7, 240 + Math.cos(T * 0.6) * 8, 172 + Math.sin(T * 0.6) * 6); g.fillStyle = '#ffe14d'; g.fill();
 }
+const HEADRIM = ['#1c8a50', '#4530bf', '#d11f6c', '#e2500f'], HEADSHADE = ['#0f6e3d', '#32219a', '#a5124f', '#b83a05'];   // deeper green, violet, raspberry, burnt orange
 function cardHead(S, i, x, y, w, h, hot, mine) {                                 // drawn in the design's 256 x 470 space
   const k = w / 256, lit = hot || mine, lift = hot ? 14 : mine ? 10 : 0;
   g.save(); g.translate(x + w / 2, y + h / 2 - lift); if (hot) g.scale(1.05, 1.05); g.scale(k, k); g.translate(-128, -235); g.lineJoin = 'round';
-  g.save(); g.translate(0, 10 + lift * 0.5); g.fillStyle = INK; g.fill(HEADP); if (lit) { g.lineWidth = 15; g.strokeStyle = INK; g.stroke(HEADP); } g.restore();
-  if (lit) { g.lineWidth = 15; g.strokeStyle = INK; g.stroke(HEADP); }
+  const rim = HEADRIM[i], shade = HEADSHADE[i];
+  g.save(); g.translate(0, 10 + lift * 0.5); g.fillStyle = shade; g.fill(HEADP); g.lineWidth = lit ? 17 : 6; g.strokeStyle = shade; g.stroke(HEADP); g.restore();
+  if (lit) { g.lineWidth = 17; g.strokeStyle = rim; g.stroke(HEADP); }
   g.fillStyle = S.c1; g.fill(HEADP); g.fillStyle = S.c2; g.fill(HEADEARS);
   g.beginPath(); g.arc(128, 196, 100 + (hot ? Math.sin(T * 5) * 3 : 0), 0, 7); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
   g.fillStyle = '#fff'; g.fill(HEADWAVE);
-  g.lineWidth = lit ? 8 : 5; g.strokeStyle = lit ? '#ffe14d' : INK; g.stroke(HEADP);
+  g.lineWidth = lit ? 8 : 6; g.strokeStyle = lit ? '#ffe14d' : rim; g.stroke(HEADP);
   drawCatAt(123, 298, 1, 1.6, S, { acting: false, innocent: hot, swipe: 0, halo: hot });
   text(S.name, 128, 356, 30, INK); text(S.line, 128, 386, 15, '#5b4a68');
-  rr(58, 412, 140, 38, 19); g.fillStyle = INK; g.fill(); rr(58, 408, 140, 38, 19); g.fillStyle = hot ? '#fff06b' : S.c2; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
-  if (hot) text('Play', 128, 428, 21, INK); else text('Play', 128, 428, 21, '#fff', 'center', 4);
+  rr(58, 413, 140, 38, 19); g.fillStyle = shade; g.fill(); rr(58, 408, 140, 38, 19); g.fillStyle = hot ? '#fff06b' : S.c2; g.fill();
+  text('Play', 128, 428, 22, hot ? shade : '#fff');
   if (hot) for (let q = 0; q < 5; q++) { const a = T * 1.4 + q * 1.26; g.globalAlpha = 0.6 + 0.4 * Math.sin(T * 5 + q); spikes(128 + Math.cos(a) * (150 + Math.sin(T * 3 + q) * 8), 240 + Math.sin(a) * 240, 4, 13, 4, 0); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke(); g.globalAlpha = 1; }
   g.restore();
 }
