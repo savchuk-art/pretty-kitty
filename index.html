@@ -37,9 +37,9 @@ const C = { pink: '#ff4f8b', amber: '#ffb319', teal: '#37c8ae', violet: '#8a63ff
 
 /* ---------- levels: three rooms, all gentle ---------- */
 const LEVELS = [
-  { room: 'living',  name: 'Living room', time: 60, things: ['vase', 'plant', 'mug'], decor: ['curtain'],          prize: 'Golden fish', start: [560, FLOOR], noise: 0.55, read: [6, 9], warn: 1.3, look: [1.2, 1.8], says: ['Reading', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they look!' },
-  { room: 'kitchen', name: 'Kitchen',     time: 60, things: ['pans', 'plates', 'milk'], decor: ['fridge', 'fruit'], prize: 'Ball of yarn', start: [800, FLOOR], noise: 0.62, read: [6, 9], warn: 1.2, look: [1.2, 1.8], says: ['Cooking', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they turn!' },
-  { room: 'bedroom', name: 'Bedroom',     time: 60, things: ['laundry', 'drape', 'lamp'], decor: ['sock', 'water'], prize: 'Royal crown', start: [580, FLOOR], noise: 0.7,  read: [6, 9], warn: 1.1, look: [1.2, 1.8], says: ['Asleep', 'Stirring...', 'Awake!'], hint: 'Hold to wreck. Too much noise and they wake!' },
+  { room: 'living',  name: 'Living room', time: 60, wx: 3.7, things: ['vase', 'plant', 'mug'], decor: ['curtain'],          prize: 'Golden fish', start: [560, FLOOR], noise: 0.55, read: [6, 9], warn: 1.3, look: [1.2, 1.8], says: ['Reading', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they look!' },
+  { room: 'kitchen', name: 'Kitchen',     time: 60, wx: 3.4, things: ['pans', 'plates', 'milk'], decor: ['fridge', 'fruit'], prize: 'Ball of yarn', start: [800, FLOOR], noise: 0.62, read: [6, 9], warn: 1.2, look: [1.2, 1.8], says: ['Cooking', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they turn!' },
+  { room: 'bedroom', name: 'Bedroom',     time: 60, wx: 2.9, things: ['laundry', 'drape', 'lamp'], decor: ['sock', 'water'], prize: 'Royal crown', start: [580, FLOOR], noise: 0.7,  read: [6, 9], warn: 1.1, look: [1.2, 1.8], says: ['Asleep', 'Stirring...', 'Awake!'], hint: 'Hold to wreck. Too much noise and they wake!' },
 ];
 const DS = 0.75, CS = 1.3;   /* rooms are drawn at 1280 x 720 and scaled to the canvas; cat size in the room */
 
@@ -70,6 +70,7 @@ function noise(d, vol) {
 /* ---------- helpers ---------- */
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const CAUGHT_BACK = 0.35;   // progress lost when the human catches the cat
 let prizes = +(store.get('pk_prizes') || 0) | 0, savedLevel = clamp(+(store.get('pk_level') || 0), 0, 2) | 0;
 function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
 function fillStroke(fill, lw) { if (fill) { g.fillStyle = fill; g.fill(); } g.lineWidth = lw || 3; g.strokeStyle = INK; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
@@ -89,17 +90,19 @@ function burst(x, y, n, cols, spd, grav) {
 /* ---------- game flow ---------- */
 function startLevel(i) {
   levelIdx = i % LEVELS.length; L = LEVELS[levelIdx]; paused = false; lives = 3; toast = 0; confetti = [];
-  things = L.things.map(id => Object.assign({ p: 0, done: false, wob: 0 }, THINGS[id], { work: THINGS[id].work * 2 }));   // each thing needs two or three goes
+  things = L.things.map(id => Object.assign({ p: 0, done: false, wob: 0 }, THINGS[id], { work: THINGS[id].work * L.wx }));   // wx: enough work that a cat who never lets go runs out of lives before the room is done
   timeLeft = L.time; cat = { x: L.start[0], y: L.start[1], face: 1, target: null, holding: false, acting: false, swipe: 0 };
   owner = { phase: 'read', t: rnd(6, 8), willLook: true, head: 0, grace: 0, sus: 0 };
   particles = []; shake = 0; flash = 0; state = 'play';
 }
+function nextRoom() { for (let k = 1; k <= LEVELS.length; k++) { const i = (levelIdx + k) % LEVELS.length; if (!(prizes >> i & 1)) return i; } return -1; }   // -1: every prize is won
+function afterWin() { const n = nextRoom(); if (n < 0) enterRooms(); else startLevel(n); }
 function end(kind) {
   state = kind; endT = 0; cat.holding = false; cat.acting = false;
   if (kind === 'win') {
     stars = timeLeft > L.time * 0.4 ? 3 : timeLeft > L.time * 0.15 ? 2 : 1;
     best = Math.max(best, levelIdx + 1); store.set('pk_best', best);
-    newPrize = !(prizes >> levelIdx & 1); prizes |= 1 << levelIdx; store.set('pk_prizes', prizes); savedLevel = (levelIdx + 1) % LEVELS.length; store.set('pk_level', savedLevel);
+    newPrize = !(prizes >> levelIdx & 1); prizes |= 1 << levelIdx; store.set('pk_prizes', prizes); savedLevel = nextRoom() < 0 ? (levelIdx + 1) % LEVELS.length : nextRoom(); store.set('pk_level', savedLevel);
     [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.08), i * 110));
     for (let i = 0; i < 90; i++) confetti.push({ x: W / 2 + rnd(-60, 60), y: H / 2, vx: rnd(-420, 420), vy: rnd(-620, -120), life: rnd(1.6, 3), r: rnd(5, 10), rot: rnd(0, 6), sp: rnd(-8, 8), col: [C.pink, C.amber, C.teal, C.violet, '#fff06b', C.sky][i % 6] });
   } else if (kind === 'caught') { shake = 0.5; flash = 1; beep(220, 0.5, 'sawtooth', 0.09, 70); }
@@ -123,7 +126,7 @@ cv.addEventListener('pointerdown', e => {
   if (state === 'rooms') { if (roomT < 0.35) return; if (x >= BACKBTN[0] - 6 && x <= BACKBTN[0] + BACKBTN[2] + 6 && y >= BACKBTN[1] - 8 && y <= BACKBTN[1] + BACKBTN[3] + 8) { state = 'select'; selT = 0; hoverIdx = -1; return; } const i = roomAt(x, y); if (i >= 0) { hoverRoom = -1; startLevel(i); } return; }
   if ((state === 'win' || state === 'caught' || state === 'timeout') && endT > 0.6 && Math.abs(x - W / 2) < 150 && Math.abs(y - 427) < 15) { if (x < W / 2) enterRooms(); else { state = 'select'; selT = 0; hoverIdx = -1; } return; }
   const onBtn = Math.abs(x - W / 2) < 150 && y > 330 && y < 410;
-  if (state === 'win' && endT > 0.6) { if (onBtn) startLevel(levelIdx + 1); return; }
+  if (state === 'win' && endT > 0.6) { if (onBtn) afterWin(); return; }
   if ((state === 'caught' || state === 'timeout') && endT > 0.6) { if (onBtn) startLevel(levelIdx); return; }
   if (state !== 'play') return;
   if (paused) { paused = false; return; }
@@ -143,7 +146,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'selectstart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });   // no zoom, scroll or selection while a finger is held down
 document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); if (state === 'play') paused = true; } });
 window.addEventListener('blur', () => release());
-window.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && endT > 0.6) { if (state === 'win') startLevel(levelIdx + 1); else if (state === 'caught' || state === 'timeout') startLevel(levelIdx); }
+window.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { if (state === 'menu' && menuT > 0.6) { state = 'select'; selT = 0; hoverBtn = false; } else if (state === 'bye' && byeT > 0.5) { state = 'select'; selT = 0; hoverIdx = -1; } else if (endT > 0.6) { if (state === 'win') afterWin(); else if (state === 'caught' || state === 'timeout') startLevel(levelIdx); } }
   if (e.key === 'm' || e.key === 'M') muted = !muted; if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && state === 'play') { paused = !paused; release(); } });
 
 /* ---------- update ---------- */
@@ -196,7 +199,7 @@ function update(dt) {
   if (owner.phase === 'look') {
     owner.grace -= dt;
     if (owner.grace <= 0 && cat.holding) {
-      if (lives > 1) { lives--; toast = 1.6; shake = 0.4; flash = 0.8; beep(220, 0.35, 'sawtooth', 0.09, 90); if (cat.target && !cat.target.done) cat.target.p = Math.max(0, cat.target.p - 0.35); release(); owner.spotted = true; owner.t = Math.min(owner.t, 1.2); }   // lose a life, keep everything already wrecked
+      if (lives > 1) { lives--; toast = 1.6; shake = 0.4; flash = 0.8; beep(220, 0.35, 'sawtooth', 0.09, 90); if (cat.target && !cat.target.done) cat.target.p = Math.max(0, cat.target.p - CAUGHT_BACK); release(); owner.spotted = true; owner.t = Math.min(owner.t, 1.2); }   // lose a life, keep everything already wrecked
       else { lives = 0; end('caught'); return; }
     }
   }
@@ -582,6 +585,7 @@ function tagPill(x, y, w, h, fill, lw, shadow) { if (shadow) { rr(x, y + shadow,
 const BTN = { sound: [1173, 45], pause: [1233, 45], exit: [1233, 104] };
 function marker(t) {
   if (t.done) return; const x = t.mk[0]; let y = t.mk[1] + (owner.phase === 'read' && !t.p ? Math.sin(T * 4 + x) * 4 : 0);
+  if (cat.acting && cat.target === t && !t.mkUnder) y = Math.max(112, Math.min(y, cat.y - 232));
   if (t.mkUnder) { poly([[x - 13, y + 20], [x + 13, y + 20], [x, y]]); FS(C.pink, 3.5); y += 24; }
   const w = tw(t.tag, 14) + 24; R(x - w / 2, y, w, 24, '#fff', 12, 3); text(t.tag, x, y + 13, 14, INK); y += 28;
   if (t.p > 0) { R(x - 46, y, 92, 16, '#fff', 8, 3); g.save(); rr(x - 44, y + 2, 88, 12, 6); g.clip(); g.fillStyle = C.pink; g.fillRect(x - 44, y + 2, 88 * t.p, 12); g.restore(); y += 20; }
@@ -618,7 +622,7 @@ function hud() {
   chip(BTN.pause[0], BTN.pause[1], 25, '#fff'); icon('pause', BTN.pause[0], BTN.pause[1], 28, INK, 3.4);
   chip(BTN.exit[0], BTN.exit[1], 25, '#fff'); icon('exit', BTN.exit[0], BTN.exit[1], 28, INK, 3);
   /* hint */
-  const warn = owner.phase === 'warn', hint = cat.acting ? (turbo() > 1.6 ? 'Keep holding: FASTER!' : cat.target.label + '...') : warn ? 'LET GO!' : owner.phase === 'look' ? 'Act natural...' : L.hint;
+  const warn = owner.phase === 'warn', hint = warn ? 'LET GO!' : owner.phase === 'look' ? 'Act natural...' : cat.acting ? (turbo() > 1.6 ? 'Keep holding: FASTER!' : cat.target.label + '...') : L.hint;
   tagPill(400, 664, 480, 40, warn ? '#fff06b' : '#fff', 4, 5); text(hint, 640, 685, warn ? 22 : 18, INK);
   if (toast > 0) { const k = Math.min(1, (1.6 - toast) * 6); g.save(); g.translate(640, 300); g.scale(k, k); g.rotate(-0.04); text('SPOTTED!', 0, 0, 84, '#ff4f8b', 'center', 14); text(lives + (lives === 1 ? ' life left' : ' lives left') + '. Your mess is safe.', 0, 70, 28, '#fff', 'center', 7); g.restore(); }
   if (paused) { g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, 1280, 720); text('PAUSED', 640, 330, 80, '#fff06b', 'center', 12); text('Tap anywhere to continue', 640, 410, 26, '#fff', 'center', 6); }
@@ -638,6 +642,8 @@ function draw() {
   if (state === 'intro') { drawIntro(); return; }
   if (state === 'bye') { byeScreen(); return; }
   if (state === 'menu') { menuScreen(); if (introFade > 0) { g.fillStyle = 'rgba(255,247,234,' + introFade + ')'; g.fillRect(0, 0, W, H); } return; }
+  if (state === 'select') { selectScreen(); return; }
+  if (state === 'rooms') { roomScreen(); return; }
   g.save();
   if (shake > 0) g.translate(rnd(-6, 6) * shake * 3, rnd(-6, 6) * shake * 3);
   g.save(); g.scale(DS, DS);
@@ -653,12 +659,10 @@ function draw() {
   g.restore();
   confetti.forEach(p => { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = Math.min(1, p.life); g.fillStyle = p.col; g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); });
   if (flash > 0) { g.fillStyle = 'rgba(232,52,78,' + flash * 0.45 + ')'; g.fillRect(0, 0, W, H); }
-  if (state === 'select') selectScreen();
-  if (state === 'rooms') roomScreen();
   if (state === 'caught') panel('BUSTED!', '#e8344e', ['Spotted three times. No treats tonight.', '', 'Let go as soon as you see the "?"', 'You start this room again, not the whole game.'], 'Try again');
   if (state === 'timeout') panel('TOO SLOW', C.violet, ['The room is still far too tidy.', '', 'Chaos done: ' + things.filter(t => t.done).length + ' of ' + things.length], 'Try again');
   if (state === 'win') {
-    panel(levelIdx + 1 < LEVELS.length ? 'PURR-FECT CRIME' : 'HOUSE WRECKED!', C.teal, ['', '', '', '★'.repeat(stars) + '☆'.repeat(3 - stars) + '   ' + Math.ceil(timeLeft) + ' s left   ' + '♥'.repeat(lives)], levelIdx + 1 < LEVELS.length ? 'Next room' : 'Play again');
+    panel(nextRoom() >= 0 ? 'PURR-FECT CRIME' : 'HOUSE WRECKED!', C.teal, ['', '', '', '★'.repeat(stars) + '☆'.repeat(3 - stars) + '   ' + Math.ceil(timeLeft) + ' s left   ' + '♥'.repeat(lives)], nextRoom() >= 0 ? 'Next room' : 'Choose a room');
     if (endT > 0.25) { const k = Math.min(1, (endT - 0.25) * 4), b = 1 + Math.sin(T * 5) * 0.06;
       g.save(); g.translate(W / 2, H / 2 - 44); g.scale(k, k);
       spikes(-150, 0, 30, 44, 12, T * 0.6); g.fillStyle = '#fff06b'; g.fill(); prize(levelIdx, -150, 0, 1.25 * b);
