@@ -85,27 +85,18 @@ function hiss(d, vol, freq, q, at) {   // a very short burst of filtered noise: 
   const src = a.createBufferSource(), f = a.createBiquadFilter(), v = a.createGain(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q || 1; v.gain.value = vol;
   src.buffer = b; src.connect(f); f.connect(v); v.connect(a.destination); src.start(t0);
 }
-function bell(f, at, vol) { osc(f, 0.42, 'sine', vol || 0.06, 0, at); osc(f * 2, 0.22, 'sine', (vol || 0.06) * 0.3, 0, at); osc(f * 3.01, 0.1, 'sine', (vol || 0.06) * 0.15, 0, at); }
-const LOGO_NOTES = [[0.38, 784], [0.62, 988], [0.86, 1175], [1.1, 1568]];
+function bell(f, at, vol) { osc(f, 0.4, 'sine', vol || 0.05, 0, at); osc(f * 2, 0.2, 'sine', (vol || 0.05) * 0.25, 0, at); }
+const LOAD_NOTES = [[0.45, 523], [0.9, 659], [1.35, 784]];   // three calm steps up while the bar fills; the fourth comes when it is full
 const SFX = {
-  down(force, at) { if (muted && !force) return; hiss(0.018, SFX.v.snap, 2300, 1.1, at); hiss(0.006, SFX.v.tick, 5200, 2, at); osc(180, 0.06, 'sine', SFX.v.thock, 85, at); },   // a real button going down: snap + low knock
-  up(at) { if (muted) return; hiss(0.012, SFX.v.snap * 0.5, 3400, 1.4, at); osc(260, 0.035, 'sine', SFX.v.thock * 0.4, 180, at); },                                           // and springing back: lighter and higher
+  down(force, at) { if (muted && !force) return; hiss(0.012, SFX.v.snap, 1700, 0.9, at); osc(150, 0.05, 'sine', SFX.v.thock, 90, at); },   // a button going down: one soft click
+  up(at) { if (muted) return; hiss(0.008, SFX.v.snap * 0.45, 2300, 1, at); },                                                               // and coming back up: a lighter one
   tap(force) { SFX.down(force); SFX.up(0.09); },
-  hover(i) { if (muted) return; osc(700 + i * 110, 0.06, 'sine', 0.04); },
-  cards(n) { if (muted) return; for (let i = 0; i < n; i++) { const at = (0.8 + i * 0.6) / 3.2; osc(330 + i * 55, 0.1, 'sine', 0.09, 200 + i * 40, at); hiss(0.03, 0.25, 700, 0.7, at); } },   // each card lands with a soft pop
-  meow(i) {   // a short grumpy "mrrow", one voice per cat
-    if (muted) return; const a = ac(); if (!a) return; const f = [470, 540, 640, 380][i] || 500, d = 0.36, t0 = a.currentTime + 0.07;
-    const o = a.createOscillator(), bp = a.createBiquadFilter(), v = a.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.8, t0); o.frequency.linearRampToValueAtTime(f * 1.25, t0 + d * 0.3); o.frequency.exponentialRampToValueAtTime(f * 0.68, t0 + d);
-    bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.setValueAtTime(900, t0); bp.frequency.linearRampToValueAtTime(1900, t0 + d * 0.35); bp.frequency.linearRampToValueAtTime(1050, t0 + d);
-    v.gain.setValueAtTime(0.0001, t0); v.gain.exponentialRampToValueAtTime(SFX.v.meow, t0 + 0.05); v.gain.setValueAtTime(SFX.v.meow, t0 + d * 0.55); v.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-    o.connect(bp); bp.connect(v); v.connect(a.destination); o.start(t0); o.stop(t0 + d + 0.02);
-  },
-  logo(from) { if (muted) return; if (from < 0.3) osc(210, 0.24, 'sine', 0.07, 640); for (const [t, f] of LOGO_NOTES) if (t >= from) bell(f, t - from); },   // loading page: the logo pops in, then the star twinkles
-  ready() { if (muted) return; bell(1047, 0, 0.07); bell(1568, 0.11, 0.07); },                                                                                // loading done
-  v: { snap: 0.4, tick: 0.22, thock: 0.18, meow: 0.16 }
+  pick() { if (muted) return; bell(784, 0.05); bell(1047, 0.17); },                                     // a cat is chosen: two soft notes
+  logo(from) { if (muted) return; for (const [t, f] of LOAD_NOTES) if (t >= from) bell(f, t - from); },   // loading page
+  ready() { if (muted) return; bell(1047, 0, 0.055); },                                                 // loading done
+  v: { snap: 0.26, thock: 0.13 }
 };
-let btnHeld = false, sndState = 'intro', introSnd = false;
+let btnHeld = false, introSnd = false, armed = null, armedId = null;
 const btnSnap = () => state + '|' + paused + '|' + muted;   // every button changes one of these
 
 /* ---------- helpers ---------- */
@@ -158,21 +149,35 @@ function thingAt(x, y) {
   if (!bestT) for (const t of things) if (!t.done && !t.mkUnder && Math.abs(x - t.mk[0]) < 52 && y >= t.mk[1] - 10 && y <= t.mk[1] + 96) bestT = t;   // pressing the name tag above a thing works too
   return bestT;
 }
+/* the big buttons: they only work when you press the button itself; it goes down on the press and does its job when you let go on it */
+const CONTBTN = [640, 440, 300, 64];   // "continue" on the pause page, in room units
+function contBtnAt(x, y) { return Math.abs(x / DS - CONTBTN[0]) < CONTBTN[2] / 2 + 12 && Math.abs(y / DS - CONTBTN[1]) < CONTBTN[3] / 2 + 14; }
+function btnUnder(x, y) {
+  if (state === 'gate') return gateBtnAt(x, y) ? 'gate' : null;
+  if (state === 'menu') return menuT > 0.6 && menuBtnAt(x, y) ? 'menu' : null;
+  if (state === 'bye') return byeT > 0.5 && byeBtnAt(x, y) ? 'bye' : null;
+  if ((state === 'win' || state === 'caught' || state === 'timeout') && endT > 0.6) return Math.abs(x - W / 2) < 140 && y > 342 && y < 406 ? 'end' : null;
+  if (state === 'play' && paused) return contBtnAt(x, y) ? 'cont' : null;
+  return null;
+}
+function fire(b) {
+  if (b === 'gate') startIntro();   // the first click also lets the browser play sound
+  else if (b === 'menu') { state = 'select'; selT = 0; resumeLevel = savedLevel; hoverBtn = false; }
+  else if (b === 'bye') { state = 'select'; selT = 0; hoverIdx = -1; byeHov = false; }
+  else if (b === 'end') { if (state === 'win') afterWin(); else startLevel(levelIdx); }
+  else if (b === 'cont') paused = false;
+}
 function press(e) {
-  const [x, y] = pos(e);
-  if (state === 'gate') { startIntro(); return; }   // the first click lets the browser play sound
-  if (state === 'intro') return;   // a tap never skips the logo animation
-  if (state === 'bye') { if (byeT > 0.5 && byeBtnAt(x, y)) { state = 'select'; selT = 0; hoverIdx = -1; byeHov = false; } return; }
-  if (state === 'menu') { if (menuT < 0.6) return; state = 'select'; selT = 0; resumeLevel = savedLevel; hoverBtn = false; return; }
+  const [x, y] = pos(e); armed = null;
+  const b = btnUnder(x, y);
+  if (b) { armed = b; armedId = e.pointerId; btnHeld = true; SFX.down(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} return; }
+  if (state === 'gate' || state === 'intro' || state === 'bye' || state === 'menu') return;   // nothing but the button works here; a tap never skips the logo animation
   if (state === 'select') { if (selT < 0.35) return; const i = cardAt(x, y); if (i >= 0) { skinIdx = i; store.set('pk_cat', i); enterRooms(); } return; }
   if (state === 'rooms') { if (roomT < 0.35) return; if (x >= BACKBTN[0] - 6 && x <= BACKBTN[0] + BACKBTN[2] + 6 && y >= BACKBTN[1] - 8 && y <= BACKBTN[1] + BACKBTN[3] + 8) { state = 'select'; selT = 0; hoverIdx = -1; return; } const i = roomAt(x, y); if (i >= 0) { hoverRoom = -1; startLevel(i); } return; }
   if ((state === 'win' || state === 'caught' || state === 'timeout') && endT > 0.6 && Math.abs(x - W / 2) < 150 && y >= 410 && y < 452) { if (x < W / 2) { if (state === 'win' && nextRoom() < 0) startLevel(levelIdx); else enterRooms(); } else { state = 'select'; selT = 0; hoverIdx = -1; } return; }
-  const onBtn = Math.abs(x - W / 2) < 150 && y > 330 && y < 410;
-  if (state === 'win' && endT > 0.6) { if (onBtn) afterWin(); return; }
-  if ((state === 'caught' || state === 'timeout') && endT > 0.6) { if (onBtn) startLevel(levelIdx); return; }
   if (state !== 'play') return;
-  if (paused) { paused = false; return; }
   const dx = x / DS, dy = y / DS;
+  if (paused) { if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) paused = false; return; }   // paused: only "continue" or the pause button goes on
   if (Math.hypot(dx - BTN.sound[0], dy - BTN.sound[1]) < 32) { muted = !muted; return; }
   if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) { paused = true; release(); return; }
   if (Math.hypot(dx - BTN.exit[0], dy - BTN.exit[1]) < 30) { release(); paused = false; state = 'bye'; byeT = 0; byeHov = false; return; }   // exit: a closing page; prizes and room stay saved
@@ -183,23 +188,23 @@ function press(e) {
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); wake();
   const was = btnSnap(), m0 = muted, picking = state === 'select'; press(e);
-  if (was !== btnSnap()) { btnHeld = true; SFX.down(m0 !== muted); if (picking && state === 'rooms') SFX.meow(skinIdx); }   // a button was pressed
+  if (was !== btnSnap()) { btnHeld = true; SFX.down(m0 !== muted); if (picking && state === 'rooms') SFX.pick(); }   // a button was pressed
 });
-cv.addEventListener('pointerup', () => { if (btnHeld) { btnHeld = false; SFX.up(); } }); cv.addEventListener('pointercancel', () => { btnHeld = false; });
-cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const [x, y] = pos(e); if (state === 'select') { const h = cardAt(x, y); if (h >= 0 && h !== hoverIdx && selT > 0.95) SFX.hover(h); hoverIdx = h; } if (state === 'rooms') hoverRoom = roomAt(x, y); hoverBtn = state === 'menu' && menuBtnAt(x, y); byeHov = state === 'bye' && byeBtnAt(x, y); gateHov = state === 'gate' && gateBtnAt(x, y); });
+cv.addEventListener('pointerup', e => { if (btnHeld) { btnHeld = false; SFX.up(); } if (armed && e.pointerId === armedId) { const b = armed, [x, y] = pos(e); armed = null; if (btnUnder(x, y) === b) fire(b); } });
+cv.addEventListener('pointercancel', () => { btnHeld = false; armed = null; });
+cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const [x, y] = pos(e); if (state === 'select') hoverIdx = cardAt(x, y); if (state === 'rooms') hoverRoom = roomAt(x, y); hoverBtn = state === 'menu' && menuBtnAt(x, y); byeHov = state === 'bye' && byeBtnAt(x, y); gateHov = state === 'gate' && gateBtnAt(x, y); });
 function release(e) { if (e && e.pointerId != null && activePointer != null && e.pointerId !== activePointer) return; activePointer = null; cat.holding = false; cat.acting = false; }
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
 cv.addEventListener('pointerleave', () => { hoverIdx = -1; hoverRoom = -1; hoverBtn = false; byeHov = false; gateHov = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'selectstart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });   // no zoom, scroll or selection while a finger is held down
-document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); if (state === 'play') paused = true; } });
-window.addEventListener('blur', () => release());
+document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); armed = null; if (state === 'play') paused = true; } });
+window.addEventListener('blur', () => { release(); armed = null; });
 window.addEventListener('keydown', e => { if (e.repeat) return; const was = btnSnap(), m0 = muted; if (e.key === ' ' || e.key === 'Enter') { if (state === 'gate') startIntro(); else if (state === 'menu' && menuT > 0.6) { state = 'select'; selT = 0; hoverBtn = false; } else if (state === 'bye' && byeT > 0.5) { state = 'select'; selT = 0; hoverIdx = -1; } else if (endT > 0.6) { if (state === 'win') afterWin(); else if (state === 'caught' || state === 'timeout') startLevel(levelIdx); } }
   if (e.key === 'm' || e.key === 'M') muted = !muted; if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && state === 'play') { paused = !paused; release(); } if (was !== btnSnap()) SFX.tap(m0 !== muted); });
 
 /* ---------- update ---------- */
 function update(dt) {
-  if (state !== sndState) { sndState = state; if (state === 'select') SFX.cards(CATS.length); }
   T += dt; selT += dt; roomT += dt;
   if (introFade > 0) introFade = Math.max(0, introFade - dt * 2.5);
   if (state === 'gate') { gateT += dt; return; }
@@ -615,7 +620,7 @@ function byeScreen() {
   g.restore();
   const bs = (byeHov ? 1.07 : 1) * backOut((t - 0.6) / 0.4);
   if (bs > 0) { const [bx, by, bw, bh] = BYEBTN; g.save(); g.translate(bx, by); g.scale(bs, bs);
-    rr(-bw / 2, -bh / 2 + 6, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); rr(-bw / 2, -bh / 2, bw, bh, bh / 2); g.fillStyle = '#fff06b'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+    rr(-bw / 2, -bh / 2 + 6, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); if (armed === 'bye') g.translate(0, 4); rr(-bw / 2, -bh / 2, bw, bh, bh / 2); g.fillStyle = '#fff06b'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
     rr(-bw / 2 + 14, -bh / 2 + 7, bw - 28, 11, 6); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
     text('PLAY AGAIN', 0, 3, 25, INK); g.restore(); }
 }
@@ -675,7 +680,9 @@ function hud() {
   const warn = owner.phase === 'warn', hint = warn ? 'LET GO!' : owner.phase === 'look' ? 'Act natural...' : cat.acting ? (turbo() > 1.6 ? 'Keep holding: FASTER!' : cat.target.label + '...') : L.hint;
   tagPill(400, 664, 480, 40, warn ? '#fff06b' : '#fff', 4, 5); text(hint, 640, 685, warn ? 22 : 18, INK, 'center', 0, 450);
   if (toast > 0) { const k = Math.min(1, (1.6 - toast) * 6); g.save(); g.translate(640, 300); g.scale(k, k); g.rotate(-0.04); const s2 = lives + (lives === 1 ? ' life left' : ' lives left') + '. Broken things stay broken.', w2 = tw(s2, 28) + 48; rr(-w2 / 2, 47, w2, 48, 24); g.fillStyle = 'rgba(42,32,48,.86)'; g.fill(); text('SPOTTED!', 0, 0, 84, '#ff4f8b', 'center', 14); text(s2, 0, 72, 28, '#fff'); g.restore(); }
-  if (paused) { g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, 1280, 720); text('PAUSED', 640, 330, 80, '#fff06b', 'center', 12); text('Tap anywhere to continue', 640, 410, 26, '#fff', 'center', 6); }
+  if (paused) { g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, 1280, 720); text('PAUSED', 640, 320, 80, '#fff06b', 'center', 12);
+    const [bx, by, bw, bh] = CONTBTN; g.save(); g.translate(bx, by); rr(-bw / 2, -bh / 2 + 9, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); if (armed === 'cont') g.translate(0, 6);
+    rr(-bw / 2, -bh / 2, bw, bh, bh / 2); fillStroke('#fff06b', 6); rr(-bw / 2 + 18, -bh / 2 + 9, bw - 36, bh * 0.26, bh * 0.13); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill(); text('CONTINUE', 0, 4, 32, INK); g.restore(); }
 }
 function panel(title, col, lines, btn) {
   g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, W, H);
@@ -683,7 +690,7 @@ function panel(title, col, lines, btn) {
   rr(-290, -170, 580, 340, 30); fillStroke(C.paper, 5);
   text(title, 0, -112, 54, col, 'center', 8, 520);
   lines.forEach((l, i) => text(l, 0, -48 + i * 30, 20, INK, 'center', 0, 540));
-  rr(-130, 78, 260, 52, 26); fillStroke(C.pink, 4); text(btn, 0, 105, 26, '#fff');
+  const dn = armed === 'end' ? 3 : 0; rr(-130, 78 + dn, 260, 52, 26); fillStroke(dn ? '#e23f78' : C.pink, 4); text(btn, 0, 105 + dn, 26, '#fff');
   if (state !== 'menu') { text(state === 'win' && nextRoom() < 0 ? 'play again' : 'choose room', -72, 152, 16, C.violet); text('·', 0, 152, 16, C.violet); text('change cat', 72, 152, 16, C.violet); }
   g.restore();
 }
@@ -753,7 +760,7 @@ function drawGate() {
   const [bx, by, bw, bh] = GATEBTN, p = (T * 1.2) % 1, bs = (gateHov ? 1.07 : 1) * (1 + 0.05 * Math.exp(-p * 9)) * backOut(gateT / 0.4);
   if (bs <= 0) return;
   g.save(); g.translate(bx, by); g.scale(bs, bs);
-  rr(-bw / 2, -bh / 2 + 7, bw, bh, bh / 2); g.fillStyle = INK; g.fill();
+  rr(-bw / 2, -bh / 2 + 7, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); if (armed === 'gate') g.translate(0, 5);
   rr(-bw / 2, -bh / 2, bw, bh, bh / 2); fillStroke('#fff06b', 5);
   rr(-bw / 2 + 14, -bh / 2 + 7, bw - 28, bh * 0.26, bh * 0.13); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
   text(COARSE ? 'TAP TO START' : 'CLICK TO START', 0, 3, 25, INK, 'center', 0, bw - 36);
@@ -819,7 +826,7 @@ function menuScreen() {
     const bs = (1 + 0.09 * menuHov) * (1 + thump) * backOut((t - 0.75) / 0.4);
     if (bs > 0) {
       g.save(); g.translate(bx, by); g.rotate(snap(T, 0.9, 11) * 0.03 * live); g.scale(bs, bs);
-      rr(-bw / 2, -bh / 2 + 7, bw, bh, bh / 2); g.fillStyle = INK; g.fill();
+      rr(-bw / 2, -bh / 2 + 7, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); if (armed === 'menu') g.translate(0, 5);
       rr(-bw / 2, -bh / 2, bw, bh, bh / 2); fillStroke('#fff06b', 5);
       g.save(); rr(-bw / 2 + 3, -bh / 2 + 3, bw - 6, bh - 6, bh / 2); g.clip();
       rr(-bw / 2 + 14, -bh / 2 + 7, bw - 28, bh * 0.26, bh * 0.13); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
