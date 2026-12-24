@@ -79,22 +79,22 @@ function osc(f, d, type, vol, slide, at) {   // one soft note
   v.gain.setValueAtTime(0.0001, t0); v.gain.exponentialRampToValueAtTime(vol, t0 + 0.004); v.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
   o.connect(v); v.connect(a.destination); o.start(t0); o.stop(t0 + d + 0.02);
 }
-function soft(f, to, d, vol, at) {   // a rounded note: it swells in gently and fades out smoothly, so there is no snap in it
+function soft(f, to, glide, att, fade, vol, at) {   // a rounded note: it swells in gently, slides in pitch and fades out smoothly, so there is no snap in it
   const a = ac(); if (!a) return; const t0 = a.currentTime + (at || 0), o = a.createOscillator(), v = a.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(to, t0 + d);
-  v.gain.setValueAtTime(0, t0); v.gain.linearRampToValueAtTime(vol, t0 + 0.012); v.gain.setTargetAtTime(0, t0 + 0.012, d / 4);
-  o.connect(v); v.connect(a.destination); o.start(t0); o.stop(t0 + d * 2.2 + 0.05);
+  o.type = 'sine'; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(to, t0 + glide);
+  v.gain.setValueAtTime(0, t0); v.gain.linearRampToValueAtTime(vol, t0 + att); v.gain.setTargetAtTime(0, t0 + att, fade);
+  o.connect(v); v.connect(a.destination); o.start(t0); o.stop(t0 + att + fade * 9);
 }
 function bell(f, at, vol) { osc(f, 0.4, 'sine', vol || 0.05, 0, at); osc(f * 2, 0.2, 'sine', (vol || 0.05) * 0.25, 0, at); }
 const LOAD_NOTES = [[0.45, 523], [0.9, 659], [1.35, 784]];   // three calm steps up while the bar fills; the fourth comes when it is full
 const SFX = {
-  down(force, at) { if (muted && !force) return; soft(480, 340, 0.09, SFX.v.click, at); soft(240, 170, 0.09, SFX.v.click * 0.45, at); },   // a button going down: one soft, round "bop"
-  up(at) { if (muted) return; soft(560, 500, 0.05, SFX.v.click * 0.35, at); },                                                               // and coming back up: a lighter one
+  down(force, at) { if (muted && !force) return; soft(330, 820, 0.09, 0.01, 0.03, SFX.v.click, at); },   // a button going down: "Bubble", a little bloop that slides up
+  up(at) {},   // letting go is silent                                                               // and coming back up: a lighter one
   tap(force) { SFX.down(force); SFX.up(0.09); },
   pick() { if (muted) return; bell(784, 0.05); bell(1047, 0.17); },                                     // a cat is chosen: two soft notes
   logo(from) { if (muted) return; for (const [t, f] of LOAD_NOTES) if (t >= from) bell(f, t - from); },   // loading page
   ready() { if (muted) return; bell(1047, 0, 0.055); },                                                 // loading done
-  v: { click: 0.055 }
+  v: { click: 0.05 }
 };
 let btnHeld = false, introSnd = false, armed = null, armedId = null;
 const btnSnap = () => state + '|' + paused + '|' + muted;   // every button changes one of these
