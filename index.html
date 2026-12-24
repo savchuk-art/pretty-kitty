@@ -56,9 +56,9 @@ const C = { pink: '#ff4f8b', amber: '#ffb319', teal: '#37c8ae', violet: '#8a63ff
 
 /* ---------- levels: three rooms, all gentle ---------- */
 const LEVELS = [
-  { room: 'living',  name: 'Living room', time: 60, wx: 3.7, things: ['vase', 'plant', 'mug'], decor: ['curtain'],          prize: 'Golden fish', start: [560, FLOOR], noise: 0.55, read: [6, 9], warn: 1.3, look: [1.2, 1.8], says: ['Reading', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they look!' },
-  { room: 'kitchen', name: 'Kitchen',     time: 60, wx: 3.4, things: ['pans', 'plates', 'milk'], decor: ['fridge', 'fruit'], prize: 'Ball of yarn', start: [800, FLOOR], noise: 0.62, read: [6, 9], warn: 1.2, look: [1.2, 1.8], says: ['Cooking', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they turn!' },
-  { room: 'bedroom', name: 'Bedroom',     time: 60, wx: 2.9, things: ['laundry', 'drape', 'lamp'], decor: ['sock', 'water'], prize: 'Royal crown', start: [580, FLOOR], noise: 0.7,  read: [6, 9], warn: 1.1, look: [1.2, 1.8], says: ['Asleep', 'Stirring...', 'Awake!'], hint: 'Hold to wreck. Too much noise and they wake!' },
+  { room: 'living',  name: 'Living room', time: 60, wx: 3.7, things: ['vase', 'plant', 'mug'], decor: ['curtain'],          prize: 'Golden fish', start: [560, FLOOR], noise: 0.9, read: [4, 6.5], warn: 0.95, look: [1.2, 1.8], says: ['Reading', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they look!' },
+  { room: 'kitchen', name: 'Kitchen',     time: 60, wx: 3.4, things: ['pans', 'plates', 'milk'], decor: ['fridge', 'fruit'], prize: 'Ball of yarn', start: [800, FLOOR], noise: 1.0, read: [4, 6.5], warn: 0.9, look: [1.2, 1.8], says: ['Cooking', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they turn!' },
+  { room: 'bedroom', name: 'Bedroom',     time: 60, wx: 2.9, things: ['laundry', 'drape', 'lamp'], decor: ['sock', 'water'], prize: 'Royal crown', start: [580, FLOOR], noise: 1.1,  read: [4, 6.5], warn: 0.85, look: [1.2, 1.8], says: ['Asleep', 'Stirring...', 'Awake!'], hint: 'Hold to wreck. Too much noise and they wake!' },
 ];
 const DS = 0.75, CS = 1.3;   /* rooms are drawn at 1280 x 720 and scaled to the canvas; cat size in the room */
 
@@ -101,6 +101,14 @@ function soft(f, to, glide, att, fade, vol, at) {   // a rounded note: it swells
   v.gain.setValueAtTime(0, t0); v.gain.linearRampToValueAtTime(vol, t0 + att); v.gain.setTargetAtTime(0, t0 + att, fade);
   o.connect(v); v.connect(a.destination); o.start(t0); o.stop(t0 + att + fade * 9);
 }
+function yowl(at, a0) {   // the cat's angry "MRROW!": a rough voice that jumps up and falls away, with a growl shaking it
+  const a = a0 || ac(); if (!a) return; const t0 = a.currentTime + (at || 0), o = a.createOscillator(), f = a.createBiquadFilter(), tr = a.createGain(), v = a.createGain(), l = a.createOscillator(), lg = a.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(430, t0); o.frequency.linearRampToValueAtTime(700, t0 + 0.09); o.frequency.linearRampToValueAtTime(610, t0 + 0.27); o.frequency.exponentialRampToValueAtTime(290, t0 + 0.54);
+  f.type = 'bandpass'; f.Q.value = 2.2; f.frequency.setValueAtTime(700, t0); f.frequency.linearRampToValueAtTime(1800, t0 + 0.12); f.frequency.linearRampToValueAtTime(1250, t0 + 0.3); f.frequency.exponentialRampToValueAtTime(600, t0 + 0.54);
+  l.type = 'sine'; l.frequency.value = 36; lg.gain.value = 0.3; tr.gain.value = 0.7; l.connect(lg); lg.connect(tr.gain);
+  v.gain.setValueAtTime(0, t0); v.gain.linearRampToValueAtTime(SFX.v.yowl, t0 + 0.04); v.gain.setValueAtTime(SFX.v.yowl, t0 + 0.3); v.gain.linearRampToValueAtTime(0, t0 + 0.56);
+  o.connect(f); f.connect(tr); tr.connect(v); v.connect(a.destination); o.start(t0); l.start(t0); o.stop(t0 + 0.6); l.stop(t0 + 0.6);
+}
 function bell(f, at, vol) { osc(f, 0.4, 'sine', vol || 0.05, 0, at); osc(f * 2, 0.2, 'sine', (vol || 0.05) * 0.25, 0, at); }
 const LOAD_NOTES = [[0.45, 523], [0.9, 659], [1.35, 784]];   // three calm steps up while the bar fills; the fourth comes when it is full
 const SFX = {
@@ -110,7 +118,7 @@ const SFX = {
   pick() { if (muted) return; bell(784, 0.05); bell(1047, 0.17); },                                     // a cat is chosen: two soft notes
   logo(from) { if (muted) return; for (const [t, f] of LOAD_NOTES) if (t >= from) bell(f, t - from); },   // loading page
   ready() { if (muted) return; bell(1047, 0, 0.055); },                                                 // loading done
-  v: { click: 0.05 }
+  v: { click: 0.05, yowl: 0.1 }
 };
 let btnHeld = false, introSnd = false, armed = null, armedId = null;
 const btnSnap = () => state + '|' + paused + '|' + muted;   // every button changes one of these
@@ -140,7 +148,7 @@ function startLevel(i) {
   levelIdx = i % LEVELS.length; L = LEVELS[levelIdx]; paused = false; lives = CHANCES; toast = 0; confetti = [];
   things = L.things.map(id => Object.assign({ p: 0, done: false, wob: 0 }, THINGS[id], { work: THINGS[id].work * L.wx }));   // wx: enough work that a cat who never lets go runs out of lives before the room is done
   timeLeft = L.time; cat = { x: L.start[0], y: L.start[1], face: 1, target: null, holding: false, acting: false, swipe: 0 };
-  owner = { phase: 'read', t: rnd(6, 8), willLook: true, head: 0, grace: 0, sus: 0 };
+  owner = { phase: 'read', t: rnd(4, 6), willLook: true, head: 0, grace: 0, sus: 0 };
   particles = []; shake = 0; flash = 0; state = 'play';
 }
 function nextRoom() { for (let k = 1; k <= LEVELS.length; k++) { const i = (levelIdx + k) % LEVELS.length; if (!(prizes >> i & 1)) return i; } return -1; }   // -1: every prize is won
@@ -153,7 +161,7 @@ function end(kind) {
     newPrize = !(prizes >> levelIdx & 1); prizes |= 1 << levelIdx; store.set('pk_prizes', prizes); savedLevel = nextRoom() < 0 ? (levelIdx + 1) % LEVELS.length : nextRoom(); store.set('pk_level', savedLevel);
     [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.08), i * 110));
     for (let i = 0; i < 90; i++) confetti.push({ x: W / 2 + rnd(-60, 60), y: H / 2, vx: rnd(-420, 420), vy: rnd(-620, -120), life: rnd(1.6, 3), r: rnd(5, 10), rot: rnd(0, 6), sp: rnd(-8, 8), col: [C.pink, C.amber, C.teal, C.violet, '#fff06b', C.sky][i % 6] });
-  } else if (kind === 'caught') { shake = 0.2; flash = 0.4; hugPlan = planHug(); if (!muted) { soft(440, 415, 0.1, 0.01, 0.06, 0.06, 0); soft(330, 300, 0.14, 0.01, 0.09, 0.06, 0.2); for (let t = CAUGHT_UP + 0.12; hugPlan.steps && t < hugPlan.grab - 0.2; t += 0.24) soft(170, 95, 0.07, 0.006, 0.035, 0.06, t); bell(659, hugPlan.grab + 0.25, 0.04); bell(784, hugPlan.grab + 0.42, 0.04); } }
+  } else if (kind === 'caught') { shake = 0.2; flash = 0.4; hugPlan = planHug(); if (!muted) { soft(440, 415, 0.1, 0.01, 0.06, 0.06, 0); soft(330, 300, 0.14, 0.01, 0.09, 0.06, 0.2); for (let t = CAUGHT_UP + 0.1; hugPlan.steps && t < hugPlan.grab - 0.12; t += 0.2) soft(170, 95, 0.07, 0.006, 0.035, 0.06, t); yowl(hugPlan.grab); bell(659, hugPlan.grab + 0.62, 0.04); bell(784, hugPlan.grab + 0.79, 0.04); } }
   else beep(300, 0.4, 'triangle', 0.07, 120);
 }
 
@@ -243,7 +251,7 @@ function update(dt) {
   if (owner.phase === 'read' && owner.t <= 0) {
     owner.phase = 'warn'; owner.t = L.warn; owner.willLook = true; beep(880, 0.09, 'square', 0.05); noise(0.12, 0.05);
   } else if (owner.phase === 'warn' && owner.t <= 0) {
-    if (owner.willLook) { owner.phase = 'look'; owner.t = rnd(L.look[0], L.look[1]); owner.grace = 0.4; beep(180, 0.2, 'sawtooth', 0.05); }
+    if (owner.willLook) { owner.phase = 'look'; owner.t = rnd(L.look[0], L.look[1]); owner.grace = 0.25; beep(180, 0.2, 'sawtooth', 0.05); }
     else { owner.phase = 'read'; owner.t = rnd(L.read[0] * 0.5, L.read[1] * 0.6); }
   } else if (owner.phase === 'look' && owner.t <= 0) { owner.sus = 0; owner.spotted = false; owner.phase = 'read'; owner.t = rnd(L.read[0], L.read[1]); }
   owner.head += ((owner.phase === 'look' ? 1 : 0) - owner.head) * Math.min(1, dt * 16);
@@ -477,13 +485,13 @@ function ownerReader() {
 
 /* ---------- caught: the human gets up, walks over and hugs the cat (the cat is not thrilled) ---------- */
 const CHANCES = 1;                                              // seen once = caught (set to 3 to bring the hearts back)
-const CAUGHT_UP = 0.5;                                            // seconds into the scene before the human is up
+const CAUGHT_UP = 0.28;                                            // seconds into the scene before the human is up
 let hugPlan = null;                                               // worked out once, at the moment the cat is seen
 function planHug() {   // where the human stands up, where they stop, and when the arms close round the cat and "Try again" appears
   const home = OWNER_HOME[L.room], side = home[0] >= cat.x ? 1 : -1, stand = [clamp(cat.x + side * 132, 90, 1190), 626];
   const from = Math.abs(home[0] - cat.x) < 132 ? stand : home, dist = Math.abs(stand[0] - from[0]);   // cat right beside the seat: get up next to it, not on top of it
-  const walk = dist < 1 ? 0.3 : clamp(dist / 430, 0.45, 1.35), grab = CAUGHT_UP + walk + 0.2;
-  return { from, stand, side, walk, steps: dist >= 1, grab, end: grab + 1.5 };
+  const walk = dist < 1 ? 0.25 : clamp(dist / 540, 0.35, 1.05), grab = CAUGHT_UP + walk + 0.12;
+  return { from, stand, side, walk, steps: dist >= 1, grab, end: grab + 1.4 };
 }
 const OWNER_HOME = { living: [1000, 622], kitchen: [596, 588], bedroom: [1090, 622] };   // where the human starts walking from
 function endWait() { return state === 'caught' && hugPlan ? hugPlan.end : 0; }
@@ -512,14 +520,15 @@ function caughtScene() {
   const sm = v => v * v * (3 - 2 * v), mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   const hp = hugPlan, side = hp.side, dir = -side, GRAB = hp.grab;                                  // the human stops on their own side of the cat and faces it
   const k = sm(clamp((endT - CAUGHT_UP) / hp.walk, 0, 1)), walking = k < 1 && hp.steps;
-  const [x, y] = mix(hp.from, hp.stand, k), ph = walking ? endT * 11 : 0, bob = ph ? -Math.abs(Math.sin(ph)) * 5 : 0;
-  const reach = sm(clamp((endT - (GRAB - 0.45)) / 0.45, 0, 1)), hug = sm(clamp((endT - GRAB) / 0.5, 0, 1));
+  const [x, y] = mix(hp.from, hp.stand, k), ph = walking ? endT * 14 : 0, bob = ph ? -Math.abs(Math.sin(ph)) * 5 : 0;
+  const RT = Math.min(0.4, GRAB - CAUGHT_UP), reach = sm(clamp((endT - (GRAB - RT)) / RT, 0, 1)), hug = sm(clamp((endT - GRAB) / 0.35, 0, 1));
+  const since = endT - GRAB, mad = since >= 0 ? (since < 0.9 ? 2 : 1) : 0, fit = clamp(1 - since / 0.9, 0, 1), pop = since >= 0 ? 1 + 0.16 * clamp(1 - since / 0.25, 0, 1) : 1;   // picked up = angry at once
   const p = mix([cat.x, cat.y], [x + dir * 90, y - 186], hug);                                   // the cat: from where it sat into the human's arms, cheek to cheek
   const near = mix(mix([x + dir * 58, y - 150 + bob], [p[0] + side * 36, p[1] - 44], reach), [p[0] + dir * 50, p[1] - 16], hug);   // one arm goes round the far side of the cat,
   const far = mix(mix([x - dir * 46, y - 150 + bob], [p[0] + side * 30, p[1] - 84], reach), [p[0] + dir * 2, p[1] - 30], hug);     // the other comes across the front
   humanBody(x, y, dir, ph, L.room, hug);
-  g.save(); g.translate(p[0], p[1] - 50); g.rotate(hug * Math.sin(endT * 9) * 0.05);             // a small grumpy wriggle
-  drawCatAt(0, 50, cat.face, CS, CATS[skinIdx], { acting: false, innocent: hug < 0.5, inPlant: false, swipe: cat.swipe, moving: false, halo: false, held: hug > 0 }); g.restore();
+  g.save(); g.translate(p[0], p[1] - 50); g.rotate(mad ? Math.sin(endT * 9) * 0.05 * hug + Math.sin(endT * 34) * 0.09 * fit : 0); g.scale(pop, pop);   // an angry fit, then a small grumpy wriggle
+  drawCatAt(0, 50, cat.face, CS, CATS[skinIdx], { acting: false, innocent: !mad, inPlant: false, swipe: cat.swipe, moving: false, halo: false, held: mad > 0, angry: mad }); g.restore();
   humanArm(x - dir * 36, y - 228 + bob, far); humanArm(x + dir * 36, y - 228 + bob, near);
   if (endT < GRAB) heart(x + dir * 6, y - 364 + bob, 13, '#ff4f8b');
   else if (hug > 0.6) { for (let i = 0; i < 3; i++) { const q = ((endT - GRAB) * 0.8 + i / 3) % 1; g.globalAlpha = Math.min(1, (1 - q) * 2.5) * Math.min(1, q * 8);
@@ -606,13 +615,16 @@ function drawCatAt(x, y, face, sc, S, P) {
     if (S.lids && !inn) { g.save(); ell(ex, fy + 2, 10 * k, 9 * k); g.clip(); g.fillStyle = S.lids; g.fillRect(ex - 14, fy - 12, 28, 12); g.restore(); g.beginPath(); g.moveTo(ex - 10 * k, fy); g.lineTo(ex + 10 * k, fy); g.lineWidth = 2.5; g.strokeStyle = INK; g.stroke(); }
     if (S.lashes) { g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.moveTo(ex + s * 8, fy - 3); g.lineTo(ex + s * 15, fy - 8); g.moveTo(ex + s * 9, fy + 1); g.lineTo(ex + s * 17, fy - 1); g.stroke(); }
   }
-  g.lineWidth = 6 * k; g.strokeStyle = INK; g.lineCap = 'round'; g.beginPath();                                       // brows: the whole personality
-  if (inn) { g.moveTo(hx - 24 * k, fy - 12 * k); g.lineTo(hx - 6 * k, fy - 16 * k); g.moveTo(hx + 6 * k, fy - 16 * k); g.lineTo(hx + 24 * k, fy - 12 * k); }
+  g.lineWidth = (P.angry ? 7.5 : 6) * k; g.strokeStyle = INK; g.lineCap = 'round'; g.beginPath();                                       // brows: the whole personality
+  if (P.angry) { g.moveTo(hx - 28 * k, fy - 21 * k); g.lineTo(hx - 3 * k, fy - 3 * k); g.moveTo(hx + 28 * k, fy - 21 * k); g.lineTo(hx + 3 * k, fy - 3 * k); }
+  else if (inn) { g.moveTo(hx - 24 * k, fy - 12 * k); g.lineTo(hx - 6 * k, fy - 16 * k); g.moveTo(hx + 6 * k, fy - 16 * k); g.lineTo(hx + 24 * k, fy - 12 * k); }
   else { g.moveTo(hx - 26 * k, fy - 16 * k); g.lineTo(hx - 4 * k, fy - 6 * k); g.moveTo(hx + 26 * k, fy - 16 * k); g.lineTo(hx + 4 * k, fy - 6 * k); }
   g.stroke();
   poly([[hx - 5, fy + 10 * k], [hx + 5, fy + 10 * k], [hx, fy + 15 * k]]); g.fillStyle = C.pink; g.fill();
   g.lineWidth = 2.5; g.strokeStyle = INK;
   if (inn) { g.beginPath(); g.arc(hx, fy + 17 * k, 6, 0.2, Math.PI - 0.2); g.stroke(); }
+  else if (P.angry === 2) { const my = fy + 17 * k; g.beginPath(); g.moveTo(hx - 11, my); g.quadraticCurveTo(hx, my - 3, hx + 11, my); g.quadraticCurveTo(hx, my + 19, hx - 11, my); fillStroke('#8a1f2e', 2.5);   // mouth open in a yowl, fangs out
+    g.fillStyle = '#fff'; poly([[hx - 9, my], [hx - 4, my - 1], [hx - 6, my + 7]]); g.fill(); poly([[hx + 9, my], [hx + 4, my - 1], [hx + 6, my + 7]]); g.fill(); }
   else if (S.roar) { g.beginPath(); g.moveTo(hx - 9, fy + 17); g.quadraticCurveTo(hx, fy + 15, hx + 9, fy + 17); g.quadraticCurveTo(hx, fy + 31, hx - 9, fy + 17); fillStroke('#8a1f2e', 2.5);
     g.fillStyle = '#fff'; poly([[hx - 7, fy + 17], [hx - 3, fy + 17], [hx - 5, fy + 22]]); g.fill(); poly([[hx + 7, fy + 17], [hx + 3, fy + 17], [hx + 5, fy + 22]]); g.fill(); }
   else { g.beginPath(); g.arc(hx, fy + 26 * k, 7 * k, Math.PI + 0.5, -0.5); g.stroke(); }
@@ -622,6 +634,8 @@ function drawCatAt(x, y, face, sc, S, P) {
   if (P.acting && !P.inPlant) { const a = Math.sin(P.swipe); ell(38 + a * 6, -44 - a * 16, 12, 9, -0.4); fillStroke(S.paw, 2.5);
     g.lineWidth = 2; for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(46 + a * 6 + i * 3, -48 - a * 16); g.lineTo(52 + a * 6 + i * 4, -54 - a * 16); g.stroke(); } }
   if (P.halo) { g.beginPath(); g.ellipse(hx, hy - (S.haloY || 56), 22, 7, 0, 0, 7); g.lineWidth = 5; g.strokeStyle = '#ffcf3a'; g.stroke(); }
+  if (P.angry) { const cx = hx + rx + 13, cy = fy - ry - 2, z = 1 + Math.sin(T * 16) * 0.14; g.save(); g.translate(cx, cy); g.scale(z, z); g.lineCap = 'round'; g.lineJoin = 'round';   // anger mark
+    for (const pass of [0, 1]) { g.beginPath(); for (const sx of [-1, 1]) for (const sy of [-1, 1]) { g.moveTo(sx * 3, sy * 10); g.quadraticCurveTo(sx * 3, sy * 3, sx * 10, sy * 3); } g.lineWidth = pass ? 3.6 : 7; g.strokeStyle = pass ? '#ff3b4e' : '#fff'; g.stroke(); } g.restore(); }
   g.restore();
 }
 function drawCat() {
