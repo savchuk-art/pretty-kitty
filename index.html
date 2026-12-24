@@ -153,7 +153,7 @@ function end(kind) {
     newPrize = !(prizes >> levelIdx & 1); prizes |= 1 << levelIdx; store.set('pk_prizes', prizes); savedLevel = nextRoom() < 0 ? (levelIdx + 1) % LEVELS.length : nextRoom(); store.set('pk_level', savedLevel);
     [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.08), i * 110));
     for (let i = 0; i < 90; i++) confetti.push({ x: W / 2 + rnd(-60, 60), y: H / 2, vx: rnd(-420, 420), vy: rnd(-620, -120), life: rnd(1.6, 3), r: rnd(5, 10), rot: rnd(0, 6), sp: rnd(-8, 8), col: [C.pink, C.amber, C.teal, C.violet, '#fff06b', C.sky][i % 6] });
-  } else if (kind === 'caught') { shake = 0.5; flash = 1; beep(220, 0.5, 'sawtooth', 0.09, 70); if (!muted) { [0.62, 0.86, 1.1, 1.34].forEach(t => soft(170, 95, 0.07, 0.006, 0.035, 0.06, t)); soft(520, 780, 0.09, 0.01, 0.04, 0.045, CAUGHT_GRAB); } }
+  } else if (kind === 'caught') { shake = 0.2; flash = 0.4; if (!muted) { soft(440, 415, 0.1, 0.01, 0.06, 0.06, 0); soft(330, 300, 0.14, 0.01, 0.09, 0.06, 0.2); [0.62, 0.86, 1.1, 1.34].forEach(t => soft(170, 95, 0.07, 0.006, 0.035, 0.06, t)); bell(659, CAUGHT_GRAB + 0.25, 0.04); bell(784, CAUGHT_GRAB + 0.42, 0.04); } }
   else beep(300, 0.4, 'triangle', 0.07, 120);
 }
 
@@ -385,15 +385,20 @@ const THINGS = {
 for (const id in THINGS) { const t = THINGS[id]; t.id = id; if (!t.mk) t.mk = [t.hit[0] + t.hit[2] / 2, t.hit[1] - 56]; }
 
 /* ---------- the humans ---------- */
-function face(hx, hy, bust) {
+function face(hx, hy, bust) {   // bust: true = surprised "oh!", 'love' = happy closed eyes and a smile, false = calm
+  g.lineWidth = 4; g.strokeStyle = INK; g.lineCap = 'round';
+  if (bust === 'love') {
+    for (const q of [-1, 1]) { g.globalAlpha = 0.55; ell(hx + q * 25, hy + 14, 8, 5); g.fillStyle = '#ff8fb0'; g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(hx + q * 13, hy + 6, 8, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+    g.beginPath(); g.moveTo(hx - 11, hy + 17); g.quadraticCurveTo(hx, hy + 30, hx + 11, hy + 17); g.stroke(); return;
+  }
   for (const s of [-1, 1]) { E(hx + s * 13, hy + 2, 10, 10, '#fff', 2.5); ell(hx + s * 13 + (bust ? 0 : 4 * Math.sin(T * 3)), hy + 3, 4, 5); g.fillStyle = INK_D; g.fill(); }
   g.lineWidth = 4; g.strokeStyle = INK; g.lineCap = 'round'; g.beginPath();
-  if (bust) { g.moveTo(hx - 24, hy - 18); g.lineTo(hx - 4, hy - 10); g.moveTo(hx + 24, hy - 18); g.lineTo(hx + 4, hy - 10); } else { g.moveTo(hx - 22, hy - 13); g.lineTo(hx - 4, hy - 14); g.moveTo(hx + 4, hy - 14); g.lineTo(hx + 22, hy - 13); }
+  if (bust) { g.moveTo(hx - 23, hy - 18); g.lineTo(hx - 5, hy - 21); g.moveTo(hx + 23, hy - 18); g.lineTo(hx + 5, hy - 21); } else { g.moveTo(hx - 22, hy - 13); g.lineTo(hx - 4, hy - 14); g.moveTo(hx + 4, hy - 14); g.lineTo(hx + 22, hy - 13); }
   g.stroke();
-  if (bust) E(hx, hy + 22, 12, 9, '#7a1f3a', 2.5); else { g.beginPath(); g.moveTo(hx - 8, hy + 20); g.lineTo(hx + 8, hy + 20); g.stroke(); }
+  if (bust) E(hx, hy + 22, 7, 8, '#7a1f3a', 2.5); else { g.beginPath(); g.moveTo(hx - 8, hy + 20); g.lineTo(hx + 8, hy + 20); g.stroke(); }
 }
 function bubble(bx, by) {
-  if (state === 'caught') { text('!!!', bx, by, 56, '#e8344e', 'center', 8); return; }
+  if (state === 'caught') { text('!', bx, by, 56, '#ff4f8b', 'center', 8); return; }
   if (state !== 'play') return;
   if (owner.phase === 'warn') { const k = clamp(owner.t / L.warn, 0, 1); E(bx, by, 32, 32, '#fff06b'); g.beginPath(); g.arc(bx, by, 32, -Math.PI / 2, -Math.PI / 2 + (1 - k) * 6.283); g.lineWidth = 8; g.strokeStyle = C.pink; g.stroke(); text('?', bx, by + 3, 42, INK); }
 }
@@ -447,9 +452,9 @@ function ownerReader() {
   if (look > 0.5 || bust) {
     for (const s of [-1, 1]) { ell(hx - 10 + s * 13, hy + 2, 10, 10); fillStroke('#fff', 2.5); ell(hx - 13 + s * 13 - (bust ? 0 : 3 * Math.sin(T * 3)), hy + 3, 4, 5); g.fillStyle = INK_D; g.fill(); }
     g.lineWidth = 4; g.strokeStyle = INK; g.beginPath();
-    if (bust) { g.moveTo(hx - 34, hy - 16); g.lineTo(hx - 14, hy - 8); g.moveTo(hx + 14, hy - 16); g.lineTo(hx - 6, hy - 8); } else { g.moveTo(hx - 32, hy - 12); g.lineTo(hx - 14, hy - 13); g.moveTo(hx - 6, hy - 13); g.lineTo(hx + 12, hy - 12); }
+    if (bust) { g.moveTo(hx - 33, hy - 17); g.lineTo(hx - 15, hy - 20); g.moveTo(hx + 13, hy - 17); g.lineTo(hx - 5, hy - 20); } else { g.moveTo(hx - 32, hy - 12); g.lineTo(hx - 14, hy - 13); g.moveTo(hx - 6, hy - 13); g.lineTo(hx + 12, hy - 12); }
     g.stroke();
-    if (bust) { ell(hx - 10, hy + 22, 12, 9); fillStroke('#7a1f3a', 2.5); } else { g.beginPath(); g.moveTo(hx - 18, hy + 20); g.lineTo(hx - 2, hy + 20); g.stroke(); }
+    if (bust) { ell(hx - 10, hy + 22, 7, 8); fillStroke('#7a1f3a', 2.5); } else { g.beginPath(); g.moveTo(hx - 18, hy + 20); g.lineTo(hx - 2, hy + 20); g.stroke(); }
   }
   }
   /* newspaper: up in front of the face, dropped to the lap when looking (and left on the seat when the human gets up) */
@@ -467,51 +472,51 @@ function ownerReader() {
     ell(bx, by, 26, 26); fillStroke('#fff06b'); g.beginPath(); g.arc(bx, by, 26, -Math.PI / 2, -Math.PI / 2 + (1 - k) * 6.283); g.lineWidth = 6; g.strokeStyle = C.pink; g.stroke();
     text('?', bx, by + 2, 34, INK);
   }
-  if (bust && !up) text('!!!', X - 100, Y - 240, 46, '#e8344e', 'center', 6);
+  if (bust && !up) text('!', X - 100, Y - 240, 46, '#ff4f8b', 'center', 6);
 }
 
-/* ---------- caught: the human gets up, walks over and picks the cat up ---------- */
+/* ---------- caught: the human gets up, walks over and hugs the cat (the cat is not thrilled) ---------- */
 const CHANCES = 1;                                              // seen once = caught (set to 3 to bring the hearts back)
-const CAUGHT_UP = 0.5, CAUGHT_GRAB = 1.6, CAUGHT_SCENE = 2.6;    // seconds into the scene: human is up, hand closes on the cat, "Try again" appears
+const CAUGHT_UP = 0.5, CAUGHT_GRAB = 1.6, CAUGHT_SCENE = 3.1;    // seconds into the scene: human is up, arms close round the cat, "Try again" appears
 const OWNER_HOME = { living: [1000, 622], kitchen: [596, 588], bedroom: [1090, 622] };   // where the human starts walking from
 function endWait() { return state === 'caught' ? CAUGHT_SCENE : 0; }
 function ownerUp() { return state === 'caught' && endT > CAUGHT_UP; }
-function humanBody(x, y, dir, ph, room) {
+function humanBody(x, y, dir, ph, room, hug) {
   const st = Math.sin(ph), bob = ph ? -Math.abs(st) * 5 : 0, la = ph ? Math.max(0, st) * 12 : 0, lb = ph ? Math.max(0, -st) * 12 : 0;
   g.save(); g.translate(x, y);
   ell(0, 4, 64, 9); g.fillStyle = 'rgba(42,32,48,.18)'; g.fill();
   R(-38, -112 - la, 34, 104, '#3a4a8a', 12); R(4, -112 - lb, 34, 104, '#3a4a8a', 12);                                  // legs, slippers
   R(-44 + dir * 6, -16 - la, 46, 18, '#ff8fb0', 9); R(-2 + dir * 6, -16 - lb, 46, 18, '#ff8fb0', 9);
-  R(-dir * 46 - 11, -238 + bob, 22, 86, '#ffb319', 11); E(-dir * 46, -150 + bob, 12, 12, '#ffd2b0');                    // the far arm hangs
   R(-50, -254 + bob, 100, 150, '#ffb319', 30);                                                                         // jumper
   if (room === 'kitchen') R(-34, -214 + bob, 68, 102, '#fff', 14);                                                     // apron
-  const hx = dir * 6, hy = -294 + bob;
+  const hx = dir * (6 + 6 * hug), hy = -294 + bob + 3 * hug;                                                          // the head leans in to the cat
   E(hx - dir * 28, hy - 32, 15, 15, '#6b3a22'); E(hx, hy, 36, 38, '#ffd2b0');                                          // bun, head, hair
   g.beginPath(); g.ellipse(hx - dir * 3, hy - 16, 37, 26, 0, Math.PI, 0); g.closePath(); fillStroke('#6b3a22');
   if (room === 'bedroom') R(hx - 31, hy - 27, 62, 15, '#8a63ff', 7);                                                   // sleep mask pushed up
-  face(hx + dir * 5, hy + 5, true);
+  face(hx + dir * 5, hy + 5, 'love');
   g.restore();
 }
-function humanArm(x, y, dir, ph, hand) {
-  const sx = x + dir * 36, sy = y - 228 + (ph ? -Math.abs(Math.sin(ph)) * 5 : 0);
+function humanArm(sx, sy, hand) {
   g.beginPath(); g.moveTo(sx, sy); g.lineTo(hand[0], hand[1]); g.lineCap = 'round'; g.lineWidth = 28; g.strokeStyle = INK; g.stroke(); g.lineWidth = 21; g.strokeStyle = '#ffb319'; g.stroke();
   E(hand[0], hand[1], 14, 14, '#ffd2b0');
 }
 function caughtScene() {
   if (!ownerUp()) { drawCat(); return; }
   const sm = v => v * v * (3 - 2 * v), mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-  const S = CATS[skinIdx], P = { acting: false, innocent: true, inPlant: false, swipe: cat.swipe, moving: false, halo: false, held: false };
   const home = OWNER_HOME[L.room], side = home[0] >= cat.x ? 1 : -1, dir = -side;               // the human stops on their own side of the cat and faces it
   const k = sm(clamp((endT - CAUGHT_UP) / (CAUGHT_GRAB - 0.2 - CAUGHT_UP), 0, 1)), walking = k < 1;
-  const [x, y] = mix(home, [clamp(cat.x + side * 132, 90, 1190), 626], k), ph = walking ? endT * 11 : 0;
-  const reach = sm(clamp((endT - (CAUGHT_GRAB - 0.4)) / 0.4, 0, 1)), lift = sm(clamp((endT - CAUGHT_GRAB) / 0.45, 0, 1));
-  const gx = side * 30 * CS, gy = -36 * CS;                                                      // the hand takes the cat by its side, on the human's side, so the arm never crosses its face
-  const hand = mix(mix([x + dir * 58, y - 150], [cat.x + gx, cat.y + gy], reach), [x + dir * 112, y - 252], lift);
-  humanBody(x, y, dir, ph, L.room);
-  if (endT < CAUGHT_GRAB) { drawCatAt(cat.x, cat.y, cat.face, CS, S, P); text('!!!', x, y - 366, 46, '#e8344e', 'center', 6); }
-  else { P.held = true; g.save(); g.translate(hand[0], hand[1]); g.rotate(Math.sin((endT - CAUGHT_GRAB) * 7) * 0.16 * Math.max(0.25, 1 - (endT - CAUGHT_GRAB) * 0.7));   // dangling from the hand
-    drawCatAt(-gx, -gy, cat.face, CS, S, P); g.restore(); }
-  humanArm(x, y, dir, ph, hand);
+  const [x, y] = mix(home, [clamp(cat.x + side * 132, 90, 1190), 626], k), ph = walking ? endT * 11 : 0, bob = ph ? -Math.abs(Math.sin(ph)) * 5 : 0;
+  const reach = sm(clamp((endT - (CAUGHT_GRAB - 0.45)) / 0.45, 0, 1)), hug = sm(clamp((endT - CAUGHT_GRAB) / 0.5, 0, 1));
+  const p = mix([cat.x, cat.y], [x + dir * 90, y - 186], hug);                                   // the cat: from where it sat into the human's arms, cheek to cheek
+  const near = mix(mix([x + dir * 58, y - 150 + bob], [p[0] + side * 36, p[1] - 44], reach), [p[0] + dir * 50, p[1] - 16], hug);   // one arm goes round the far side of the cat,
+  const far = mix(mix([x - dir * 46, y - 150 + bob], [p[0] + side * 30, p[1] - 84], reach), [p[0] + dir * 2, p[1] - 30], hug);     // the other comes across the front
+  humanBody(x, y, dir, ph, L.room, hug);
+  g.save(); g.translate(p[0], p[1] - 50); g.rotate(hug * Math.sin(endT * 9) * 0.05);             // a small grumpy wriggle
+  drawCatAt(0, 50, cat.face, CS, CATS[skinIdx], { acting: false, innocent: hug < 0.5, inPlant: false, swipe: cat.swipe, moving: false, halo: false, held: hug > 0 }); g.restore();
+  humanArm(x - dir * 36, y - 228 + bob, far); humanArm(x + dir * 36, y - 228 + bob, near);
+  if (endT < CAUGHT_GRAB) heart(x + dir * 6, y - 364 + bob, 13, '#ff4f8b');
+  else if (hug > 0.6) { for (let i = 0; i < 3; i++) { const q = ((endT - CAUGHT_GRAB) * 0.8 + i / 3) % 1; g.globalAlpha = Math.min(1, (1 - q) * 2.5) * Math.min(1, q * 8);
+    heart(x + dir * 44 + (i - 1) * 32 + Math.sin(q * 6 + i * 2) * 6, y - 352 - q * 84, 9 + 5 * (1 - q), '#ff4f8b'); } g.globalAlpha = 1; }
 }
 
 
@@ -780,7 +785,7 @@ function draw() {
   g.restore();
   confetti.forEach(p => { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = Math.min(1, p.life); g.fillStyle = p.col; g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); });
   if (flash > 0) { g.fillStyle = 'rgba(232,52,78,' + flash * 0.45 + ')'; g.fillRect(0, 0, W, H); }
-  if (state === 'caught' && endT > CAUGHT_SCENE) panel('BUSTED!', '#e8344e', ['Caught in the act. No treats tonight.', '', 'Let go as soon as you see the "?"', 'You start this room again, not the whole game.'], 'Try again');
+  if (state === 'caught' && endT > CAUGHT_SCENE) panel('HUG TIME!', C.pink, ['Caught in the act. Now you get cuddled.', '', 'Let go as soon as you see the "?"', 'You start this room again, not the whole game.'], 'Try again');
   if (state === 'timeout') panel('TOO SLOW', C.violet, ['The room is still far too tidy.', '', 'Chaos done: ' + things.filter(t => t.done).length + ' of ' + things.length], 'Try again');
   if (state === 'win') {
     panel(nextRoom() >= 0 ? 'PURR-FECT CRIME' : 'HOUSE WRECKED!', C.teal, ['', '', '', '★'.repeat(stars) + '☆'.repeat(3 - stars) + '   ' + Math.ceil(timeLeft) + ' s left' + (CHANCES > 1 ? '   ' + '♥'.repeat(lives) : '')], nextRoom() >= 0 ? 'Next room' : 'Choose a room');
