@@ -447,7 +447,7 @@ const OWNER = {
     if (ownerUp()) return;
     const awake = owner.head > 0.5 || state === 'caught', warn = owner.phase === 'warn' && state === 'play';
     R(560, 470, 34, 104, '#3a4a8a', 12); R(598, 470, 34, 104, '#3a4a8a', 12); R(552, 566, 46, 18, '#ff8fb0', 9); R(594, 566, 46, 18, '#ff8fb0', 9);
-    R(546, 330, 100, 150, '#ffb319', 30); Pa('M562,372 h68 v96 q-34,14 -68,0z', '#fff'); Pa('M562,372 l-10,-30 M630,372 l10,-30', 'none', 4);
+    R(546, 330, 100, 150, '#ffb319', 30);   // a plain yellow top, no apron
     const stir = awake ? 0 : Math.sin(T * 6) * 4;
     R(636, 360 + stir, 22, 58, '#ffb319', 11); E(648, 420 + stir, 12, 12, '#ffd2b0');
     const hx = 596 + (warn ? Math.sin(T * 40) * 2 : 0), hy = 300;
@@ -535,7 +535,6 @@ function humanBody(x, y, dir, ph, room, hug) {
   R(-38, -112 - la, 34, 104, '#3a4a8a', 12); R(4, -112 - lb, 34, 104, '#3a4a8a', 12);                                  // legs, slippers
   R(-44 + dir * 6, -16 - la, 46, 18, '#ff8fb0', 9); R(-2 + dir * 6, -16 - lb, 46, 18, '#ff8fb0', 9);
   R(-50, -254 + bob, 100, 150, '#ffb319', 30);                                                                         // jumper
-  if (room === 'kitchen') R(-34, -214 + bob, 68, 102, '#fff', 14);                                                     // apron
   const hx = dir * (6 + 6 * hug), hy = -294 + bob + 3 * hug;                                                          // the head leans in to the cat
   E(hx - dir * 28, hy - 32, 15, 15, '#6b3a22'); E(hx, hy, 36, 38, '#ffd2b0');                                          // bun, head, hair
   g.beginPath(); g.ellipse(hx - dir * 3, hy - 16, 37, 26, 0, Math.PI, 0); g.closePath(); fillStroke('#6b3a22');
