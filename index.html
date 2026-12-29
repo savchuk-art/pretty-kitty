@@ -56,9 +56,9 @@ const C = { pink: '#ff4f8b', amber: '#ffb319', teal: '#37c8ae', violet: '#8a63ff
 
 /* ---------- levels: three rooms, all gentle ---------- */
 const LEVELS = [
-  { room: 'living',  name: 'Living room', time: 60, wx: 3.7, things: ['vase', 'plant', 'mug'], decor: ['curtain'],          prize: 'Golden fish', start: [560, FLOOR], noise: 0.9, read: [4, 6.5], warn: 0.95, look: [1.2, 1.8], says: ['Reading', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they look!' },
-  { room: 'kitchen', name: 'Kitchen',     time: 60, wx: 3.4, things: ['pans', 'plates', 'milk'], decor: ['fridge', 'fruit'], prize: 'Ball of yarn', start: [800, FLOOR], noise: 1.0, read: [4, 6.5], warn: 0.9, look: [1.2, 1.8], says: ['Cooking', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they turn!' },
-  { room: 'bedroom', name: 'Bedroom',     time: 60, wx: 2.9, things: ['laundry', 'drape', 'lamp'], decor: ['sock', 'water'], prize: 'Royal crown', start: [580, FLOOR], noise: 1.1,  read: [4, 6.5], warn: 0.85, look: [1.2, 1.8], says: ['Asleep', 'Stirring...', 'Awake!'], hint: 'Hold to wreck. Too much noise and they wake!' },
+  { room: 'living',  name: 'Living room', time: 60, wx: 3.7, things: ['vase', 'plant', 'mug'], decor: ['curtain'],          prize: 'Golden fish', start: [560, FLOOR], noise: 0.9, read: [4, 6.5], warn: 1.1, look: [1.2, 1.8], says: ['Reading', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they look!' },
+  { room: 'kitchen', name: 'Kitchen',     time: 60, wx: 3.4, things: ['pans', 'plates', 'milk'], decor: ['fridge', 'fruit'], prize: 'Ball of yarn', start: [800, FLOOR], noise: 1.0, read: [4, 6.5], warn: 0.95, look: [1.2, 1.8], says: ['Cooking', 'Hmm?', 'Looking!'],   hint: 'Hold to wreck. Too much noise and they turn!' },
+  { room: 'bedroom', name: 'Bedroom',     time: 60, wx: 2.9, things: ['laundry', 'drape', 'lamp'], decor: ['sock', 'water'], prize: 'Royal crown', start: [580, FLOOR], noise: 1.1,  read: [4, 6.5], warn: 0.9, look: [1.2, 1.8], says: ['Asleep', 'Stirring...', 'Awake!'], hint: 'Hold to wreck. Too much noise and they wake!' },
 ];
 const DS = 0.75, CS = 1.3;   /* rooms are drawn at 1280 x 720 and scaled to the canvas; cat size in the room */
 
@@ -144,9 +144,12 @@ function burst(x, y, n, cols, spd, grav) {
 }
 
 /* ---------- game flow ---------- */
-function startLevel(i) {
-  levelIdx = i % LEVELS.length; L = LEVELS[levelIdx]; paused = false; lives = CHANCES; toast = 0; confetti = [];
-  things = L.things.map(id => Object.assign({ p: 0, done: false, wob: 0 }, THINGS[id], { work: THINGS[id].work * L.wx }));   // wx: enough work that a cat who never lets go runs out of lives before the room is done
+let hugs = 0, askExit = false;   // hugs: how many times this room was tried again (each one costs a star)
+function startLevel(i, again) {   // again: "Try again" after a hug or a time-out: what is already wrecked stays wrecked
+  const kept = again && L === LEVELS[i % LEVELS.length] ? things.filter(t => t.done).map(t => t.id) : [];
+  hugs = again ? hugs + 1 : 0;
+  levelIdx = i % LEVELS.length; L = LEVELS[levelIdx]; paused = false; askExit = false; lives = CHANCES; toast = 0; confetti = [];
+  things = L.things.map(id => Object.assign({ p: 0, done: false, wob: 0 }, THINGS[id], { work: THINGS[id].work * L.wx }, kept.includes(id) ? { p: 1, done: true } : null));   // wx: enough work that a cat who never lets go runs out of lives before the room is done
   timeLeft = L.time; cat = { x: L.start[0], y: L.start[1], face: 1, target: null, holding: false, acting: false, swipe: 0 };
   owner = { phase: 'read', t: rnd(4, 6), willLook: true, head: 0, grace: 0, sus: 0 };
   particles = []; shake = 0; flash = 0; state = 'play';
@@ -156,7 +159,7 @@ function afterWin() { const n = nextRoom(); if (n < 0) enterRooms(); else startL
 function end(kind) {
   state = kind; endT = 0; cat.holding = false; cat.acting = false;
   if (kind === 'win') {
-    stars = timeLeft > L.time * 0.4 ? 3 : timeLeft > L.time * 0.15 ? 2 : 1;
+    stars = Math.max(1, (timeLeft > L.time * 0.4 ? 3 : timeLeft > L.time * 0.15 ? 2 : 1) - hugs);
     best = Math.max(best, levelIdx + 1); store.set('pk_best', best);
     newPrize = !(prizes >> levelIdx & 1); prizes |= 1 << levelIdx; store.set('pk_prizes', prizes); savedLevel = nextRoom() < 0 ? (levelIdx + 1) % LEVELS.length : nextRoom(); store.set('pk_level', savedLevel);
     [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.2, 'triangle', 0.08), i * 110));
@@ -174,22 +177,24 @@ function thingAt(x, y) {
   return bestT;
 }
 /* the big buttons: they only work when you press the button itself; it goes down on the press and does its job when you let go on it */
-const CONTBTN = [640, 440, 300, 64];   // "continue" on the pause page, in room units
+const CONTBTN = [640, 440, 300, 64], LEAVEBTN = [640, 532, 190, 48];   // "continue" on the pause page and "leave" under it when the exit button was pressed, in room units
+function leaveBtnAt(x, y) { return Math.abs(x / DS - LEAVEBTN[0]) < LEAVEBTN[2] / 2 + 12 && Math.abs(y / DS - LEAVEBTN[1]) < LEAVEBTN[3] / 2 + 10; }
 function contBtnAt(x, y) { return Math.abs(x / DS - CONTBTN[0]) < CONTBTN[2] / 2 + 12 && Math.abs(y / DS - CONTBTN[1]) < CONTBTN[3] / 2 + 14; }
 function btnUnder(x, y) {
   if (state === 'gate') return gateBtnAt(x, y) ? 'gate' : null;
   if (state === 'menu') return menuT > 0.6 && menuBtnAt(x, y) ? 'menu' : null;
   if (state === 'bye') return byeT > 0.5 && byeBtnAt(x, y) ? 'bye' : null;
   if ((state === 'win' || state === 'caught' || state === 'timeout') && endT > 0.6 + endWait()) return Math.abs(x - W / 2) < 140 && y > 342 && y < 406 ? 'end' : null;
-  if (state === 'play' && paused) return contBtnAt(x, y) ? 'cont' : null;
+  if (state === 'play' && paused) return contBtnAt(x, y) ? 'cont' : askExit && leaveBtnAt(x, y) ? 'leave' : null;
   return null;
 }
 function fire(b) {
   if (b === 'gate') startIntro();   // the first click also lets the browser play sound
   else if (b === 'menu') { state = 'select'; selT = 0; resumeLevel = savedLevel; hoverBtn = false; }
   else if (b === 'bye') { state = 'select'; selT = 0; hoverIdx = -1; byeHov = false; }
-  else if (b === 'end') { if (state === 'win') afterWin(); else startLevel(levelIdx); }
-  else if (b === 'cont') paused = false;
+  else if (b === 'end') { if (state === 'win') afterWin(); else startLevel(levelIdx, true); }
+  else if (b === 'cont') { paused = false; askExit = false; }
+  else if (b === 'leave') { paused = false; askExit = false; state = 'bye'; byeT = 0; byeHov = false; }   // prizes and room stay saved
 }
 function press(e) {
   const [x, y] = pos(e); armed = null;
@@ -201,13 +206,13 @@ function press(e) {
   if ((state === 'win' || state === 'caught' || state === 'timeout') && endT > 0.6 + endWait() && Math.abs(x - W / 2) < 150 && y >= 410 && y < 452) { if (x < W / 2) { if (state === 'win' && nextRoom() < 0) startLevel(levelIdx); else enterRooms(); } else { state = 'select'; selT = 0; hoverIdx = -1; } return; }
   if (state !== 'play') return;
   const dx = x / DS, dy = y / DS;
-  if (paused) { if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) paused = false; return; }   // paused: only "continue" or the pause button goes on
+  if (paused) { if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) { paused = false; askExit = false; } return; }   // paused: only "continue" or the pause button goes on
   if (Math.hypot(dx - BTN.sound[0], dy - BTN.sound[1]) < 32) { muted = !muted; return; }
-  if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) { paused = true; release(); return; }
-  if (Math.hypot(dx - BTN.exit[0], dy - BTN.exit[1]) < 30) { release(); paused = false; state = 'bye'; byeT = 0; byeHov = false; return; }   // exit: a closing page; prizes and room stay saved
+  if (Math.hypot(dx - BTN.pause[0], dy - BTN.pause[1]) < 30) { paused = true; askExit = false; release(); return; }
+  if (Math.hypot(dx - BTN.exit[0], dy - BTN.exit[1]) < 30) { release(); paused = true; askExit = true; return; }   // exit: asks first, so a slip of the finger does not end the room
   const t = thingAt(dx, dy);
-  if (t && owner.spotted && owner.phase === 'look') { beep(200, 0.08, 'square', 0.04); return; }
-  if (t) { if (owner.phase === 'look') owner.grace = Math.max(owner.grace, 0.25); cat.target = t; cat.holding = true; activePointer = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
+  if (t && owner.phase === 'look') { cat.wait = t; activePointer = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (_) {} return; }   // not while they look: the cat sits still and starts the moment it is safe (if the finger is still down)
+  if (t) { cat.wait = null; cat.target = t; cat.holding = true; activePointer = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
 }
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); wake();
@@ -217,15 +222,15 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointerup', e => { if (btnHeld) { btnHeld = false; SFX.up(); } if (armed && e.pointerId === armedId) { const b = armed, [x, y] = pos(e); armed = null; if (btnUnder(x, y) === b) fire(b); } });
 cv.addEventListener('pointercancel', () => { btnHeld = false; armed = null; });
 cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; const [x, y] = pos(e); if (state === 'select') hoverIdx = cardAt(x, y); if (state === 'rooms') hoverRoom = roomAt(x, y); hoverBtn = state === 'menu' && menuBtnAt(x, y); byeHov = state === 'bye' && byeBtnAt(x, y); gateHov = state === 'gate' && gateBtnAt(x, y); });
-function release(e) { if (e && e.pointerId != null && activePointer != null && e.pointerId !== activePointer) return; activePointer = null; cat.holding = false; cat.acting = false; }
+function release(e) { if (e && e.pointerId != null && activePointer != null && e.pointerId !== activePointer) return; activePointer = null; cat.holding = false; cat.acting = false; cat.wait = null; }
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
 cv.addEventListener('pointerleave', () => { hoverIdx = -1; hoverRoom = -1; hoverBtn = false; byeHov = false; gateHov = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 for (const ev of ['touchstart', 'touchmove', 'gesturestart', 'selectstart', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });   // no zoom, scroll or selection while a finger is held down
 document.addEventListener('visibilitychange', () => { if (document.hidden) { release(); armed = null; if (state === 'play') paused = true; } });
 window.addEventListener('blur', () => { release(); armed = null; });
-window.addEventListener('keydown', e => { if (e.repeat) return; const was = btnSnap(), m0 = muted; if (e.key === ' ' || e.key === 'Enter') { if (state === 'gate') startIntro(); else if (state === 'menu' && menuT > 0.6) { state = 'select'; selT = 0; hoverBtn = false; } else if (state === 'bye' && byeT > 0.5) { state = 'select'; selT = 0; hoverIdx = -1; } else if (endT > 0.6 + endWait()) { if (state === 'win') afterWin(); else if (state === 'caught' || state === 'timeout') startLevel(levelIdx); } }
-  if (e.key === 'm' || e.key === 'M') muted = !muted; if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && state === 'play') { paused = !paused; release(); } if (was !== btnSnap()) SFX.tap(m0 !== muted); });
+window.addEventListener('keydown', e => { if (e.repeat) return; const was = btnSnap(), m0 = muted; if (e.key === ' ' || e.key === 'Enter') { if (state === 'gate') startIntro(); else if (state === 'menu' && menuT > 0.6) { state = 'select'; selT = 0; hoverBtn = false; } else if (state === 'bye' && byeT > 0.5) { state = 'select'; selT = 0; hoverIdx = -1; } else if (endT > 0.6 + endWait()) { if (state === 'win') afterWin(); else if (state === 'caught' || state === 'timeout') startLevel(levelIdx, true); } }
+  if (e.key === 'm' || e.key === 'M') muted = !muted; if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && state === 'play') { paused = !paused; askExit = false; release(); } if (was !== btnSnap()) SFX.tap(m0 !== muted); });
 
 /* ---------- update ---------- */
 function update(dt) {
@@ -251,9 +256,9 @@ function update(dt) {
   if (owner.phase === 'read' && owner.t <= 0) {
     owner.phase = 'warn'; owner.t = L.warn; owner.willLook = true; beep(880, 0.09, 'square', 0.05); noise(0.12, 0.05);
   } else if (owner.phase === 'warn' && owner.t <= 0) {
-    if (owner.willLook) { owner.phase = 'look'; owner.t = rnd(L.look[0], L.look[1]); owner.grace = 0.25; beep(180, 0.2, 'sawtooth', 0.05); }
+    if (owner.willLook) { owner.phase = 'look'; owner.t = owner.lookT = rnd(L.look[0], L.look[1]); owner.grace = 0.25; beep(180, 0.2, 'sawtooth', 0.05); }
     else { owner.phase = 'read'; owner.t = rnd(L.read[0] * 0.5, L.read[1] * 0.6); }
-  } else if (owner.phase === 'look' && owner.t <= 0) { owner.sus = 0; owner.spotted = false; owner.phase = 'read'; owner.t = rnd(L.read[0], L.read[1]); }
+  } else if (owner.phase === 'look' && owner.t <= 0) { owner.sus = 0; owner.spotted = false; owner.phase = 'read'; owner.t = rnd(L.read[0], L.read[1]); if (cat.wait && !cat.wait.done) { cat.target = cat.wait; cat.holding = true; } cat.wait = null; }
   owner.head += ((owner.phase === 'look' ? 1 : 0) - owner.head) * Math.min(1, dt * 16);
 
   /* cat */
@@ -271,7 +276,7 @@ function update(dt) {
   } else if (!cat.holding && cat.y < FLOOR && !(cat.target && !cat.target.hang && onPerch())) { cat.y = Math.min(FLOOR, cat.y + 1300 * dt); }
   if (!cat.acting) cat.streak = 0;
   /* noise: wrecking is loud. The meter fills while the cat works and empties when it stops; full = the human checks */
-  if (owner.phase === 'read') { owner.sus = clamp((owner.sus || 0) + (cat.acting ? L.noise : -0.5) * dt, 0, 1); if (owner.sus >= 1) { owner.phase = 'warn'; owner.t = L.warn * 0.85; owner.willLook = true; beep(880, 0.09, 'square', 0.05); noise(0.12, 0.05); } }
+  if (owner.phase === 'read') { owner.sus = clamp((owner.sus || 0) + (cat.acting ? L.noise : -1) * dt, 0, 1); if (owner.sus >= 1) { owner.phase = 'warn'; owner.t = L.warn * 0.85; owner.willLook = true; beep(880, 0.09, 'square', 0.05); noise(0.12, 0.05); } }
   things.forEach(t => t.wob = Math.max(0, t.wob - dt * 4));
 
   /* caught? the cat is guilty whenever you are still holding */
@@ -411,10 +416,15 @@ function noiseRing(x, y, r) {   // the noise meter sits by the human: a ring tha
   chip(0, 0, r, '#fff'); g.beginPath(); g.arc(0, 0, r - 6, -Math.PI / 2, -Math.PI / 2 + Math.max(0.02, q) * 6.283); g.lineWidth = 9; g.lineCap = 'butt'; g.strokeStyle = col; g.stroke(); icon('sound', 1, 0, r * 0.9);
   g.restore();
 }
+function lookChip(x, y, r) {   // while the human looks: an eye, and a ring that runs out as the look ends
+  const k = clamp(owner.t / (owner.lookT || 1), 0, 1);
+  chip(x, y, r, '#ff8fb0'); g.beginPath(); g.arc(x, y, r - 6, -Math.PI / 2, -Math.PI / 2 + Math.max(0.02, k) * 6.283); g.lineWidth = 8; g.lineCap = 'butt'; g.strokeStyle = '#fff'; g.stroke(); icon('eye', x, y + 1, r * 0.95);
+}
 function bubble(bx, by) {
   if (state === 'caught') { text('!', bx, by, 56, '#ff4f8b', 'center', 8); return; }
   if (state !== 'play') return;
   if (owner.phase === 'read') noiseRing(bx, by, 34);
+  if (owner.phase === 'look') lookChip(bx, by, 34);
   if (owner.phase === 'warn') { const k = clamp(owner.t / L.warn, 0, 1); E(bx, by, 32, 32, '#fff06b'); g.beginPath(); g.arc(bx, by, 32, -Math.PI / 2, -Math.PI / 2 + (1 - k) * 6.283); g.lineWidth = 8; g.strokeStyle = C.pink; g.stroke(); text('?', bx, by + 3, 42, INK); }
 }
 const DECOR = {};
@@ -482,7 +492,8 @@ function ownerReader() {
   rr(10, 22, 46, 18, 3); g.fillStyle = C.pink; g.fill();
   g.restore();
   if (!up) { ell(X - 62, ny + 60, 11, 11); fillStroke('#ffd2b0'); ell(X + 52, ny + 60, 11, 11); fillStroke('#ffd2b0'); }             // hands
-  if (owner.phase === 'read' && state === 'play') noiseRing(X - 96, Y - 236, 30);   // noise meter, in the spot where the "?" will pop up
+  if (owner.phase === 'read' && state === 'play') noiseRing(X - 96, Y - 236, 30);
+  if (owner.phase === 'look' && state === 'play') lookChip(X - 96, Y - 236, 30);   // noise meter, in the spot where the "?" will pop up
   if (warn && state === 'play') {                                              // warning: you have this long to let go
     const k = clamp(owner.t / L.warn, 0, 1), bx = X - 96, by = Y - 236;
     ell(bx, by, 26, 26); fillStroke('#fff06b'); g.beginPath(); g.arc(bx, by, 26, -Math.PI / 2, -Math.PI / 2 + (1 - k) * 6.283); g.lineWidth = 6; g.strokeStyle = C.pink; g.stroke();
@@ -499,7 +510,7 @@ function planHug() {   // where the human stands up, where they stop, and when t
   const home = OWNER_HOME[L.room], side = home[0] >= cat.x ? 1 : -1, stand = [clamp(cat.x + side * 132, 90, 1190), 626];
   const from = Math.abs(home[0] - cat.x) < 132 ? stand : home, dist = Math.abs(stand[0] - from[0]);   // cat right beside the seat: get up next to it, not on top of it
   const walk = dist < 1 ? 0.25 : clamp(dist / 540, 0.35, 1.05), grab = CAUGHT_UP + walk + 0.12;
-  return { from, stand, side, walk, steps: dist >= 1, grab, end: grab + 1.4 };
+  return { from, stand, side, walk, steps: dist >= 1, grab, end: grab + 1.1 };
 }
 const OWNER_HOME = { living: [1000, 622], kitchen: [596, 588], bedroom: [1090, 622] };   // where the human starts walking from
 function endWait() { return state === 'caught' && hugPlan ? hugPlan.end : 0; }
@@ -773,12 +784,13 @@ function hud() {
   chip(BTN.pause[0], BTN.pause[1], 25, '#fff'); icon('pause', BTN.pause[0], BTN.pause[1], 28, INK, 3.4);
   chip(BTN.exit[0], BTN.exit[1], 25, '#fff'); icon('exit', BTN.exit[0], BTN.exit[1], 28, INK, 3);
   /* hint */
-  const warn = owner.phase === 'warn', hint = warn ? 'LET GO!' : owner.phase === 'look' ? 'Act natural...' : cat.acting ? (turbo() > 1.6 ? 'Keep holding: FASTER!' : cat.target.label + '...') : L.hint;
+  const warn = owner.phase === 'warn', hint = warn ? 'LET GO!' : owner.phase === 'look' ? (cat.wait ? 'Wait for it...' : 'Act natural...') : cat.acting ? (turbo() > 1.6 ? 'Keep holding: FASTER!' : cat.target.label + '...') : L.hint;
   tagPill(400, 664, 480, 40, warn ? '#fff06b' : '#fff', 4, 5); text(hint, 640, 685, warn ? 22 : 18, INK, 'center', 0, 450);
   if (toast > 0) { const k = Math.min(1, (1.6 - toast) * 6); g.save(); g.translate(640, 300); g.scale(k, k); g.rotate(-0.04); const s2 = lives + (lives === 1 ? ' life left' : ' lives left') + '. Broken things stay broken.', w2 = tw(s2, 28) + 48; rr(-w2 / 2, 47, w2, 48, 24); g.fillStyle = 'rgba(42,32,48,.86)'; g.fill(); text('SPOTTED!', 0, 0, 84, '#ff4f8b', 'center', 14); text(s2, 0, 72, 28, '#fff'); g.restore(); }
-  if (paused) { g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, 1280, 720); text('PAUSED', 640, 320, 80, '#fff06b', 'center', 12);
+  if (paused) { g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, 1280, 720); text(askExit ? 'LEAVE THE GAME?' : 'PAUSED', 640, 320, askExit ? 68 : 80, '#fff06b', 'center', 12);
     const [bx, by, bw, bh] = CONTBTN; g.save(); g.translate(bx, by); rr(-bw / 2, -bh / 2 + 9, bw, bh, bh / 2); g.fillStyle = INK; g.fill(); if (armed === 'cont') g.translate(0, 6);
-    rr(-bw / 2, -bh / 2, bw, bh, bh / 2); fillStroke('#fff06b', 6); rr(-bw / 2 + 18, -bh / 2 + 9, bw - 36, bh * 0.26, bh * 0.13); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill(); text('CONTINUE', 0, 4, 32, INK); g.restore(); }
+    rr(-bw / 2, -bh / 2, bw, bh, bh / 2); fillStroke('#fff06b', 6); rr(-bw / 2 + 18, -bh / 2 + 9, bw - 36, bh * 0.26, bh * 0.13); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill(); text(askExit ? 'KEEP PLAYING' : 'CONTINUE', 0, 4, askExit ? 29 : 32, INK); g.restore();
+    if (askExit) { const [lx, ly, lw, lh] = LEAVEBTN, dn = armed === 'leave' ? 4 : 0; rr(lx - lw / 2, ly - lh / 2 + 6, lw, lh, lh / 2); g.fillStyle = INK; g.fill(); rr(lx - lw / 2, ly - lh / 2 + dn, lw, lh, lh / 2); fillStroke('#fff', 4); text('LEAVE', lx, ly + 3 + dn, 22, INK); text('Your prizes stay saved.', 640, 596, 18, '#fff'); } }
 }
 function panel(title, col, lines, btn) {
   g.fillStyle = 'rgba(42,32,48,.62)'; g.fillRect(0, 0, W, H);
@@ -813,8 +825,8 @@ function draw() {
   g.restore();
   confetti.forEach(p => { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.globalAlpha = Math.min(1, p.life); g.fillStyle = p.col; g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); });
   if (flash > 0) { g.fillStyle = 'rgba(232,52,78,' + flash * 0.45 + ')'; g.fillRect(0, 0, W, H); }
-  if (state === 'caught' && endT > endWait()) panel('HUG TIME!', C.pink, ['Caught in the act. Now you get cuddled.', '', 'Let go as soon as you see the "?"', 'You start this room again, not the whole game.'], 'Try again');
-  if (state === 'timeout') panel('TOO SLOW', C.violet, ['The room is still far too tidy.', '', 'Chaos done: ' + things.filter(t => t.done).length + ' of ' + things.length], 'Try again');
+  if (state === 'caught' && endT > endWait()) panel('HUG TIME!', C.pink, ['Caught in the act. Now you get cuddled.', '', 'Let go as soon as you see the "?"', 'What you already wrecked stays wrecked.'], 'Try again');
+  if (state === 'timeout') panel('TOO SLOW', C.violet, ['The room is still far too tidy.', '', 'Chaos done: ' + things.filter(t => t.done).length + ' of ' + things.length, 'What you already wrecked stays wrecked.'], 'Try again');
   if (state === 'win') {
     panel(nextRoom() >= 0 ? 'PURR-FECT CRIME' : 'HOUSE WRECKED!', C.teal, ['', '', '', '★'.repeat(stars) + '☆'.repeat(3 - stars) + '   ' + Math.ceil(timeLeft) + ' s left' + (CHANCES > 1 ? '   ' + '♥'.repeat(lives) : '')], nextRoom() >= 0 ? 'Next room' : 'Choose a room');
     if (endT > 0.25) { const k = Math.min(1, (endT - 0.25) * 4), b = 1 + Math.sin(T * 5) * 0.06;
