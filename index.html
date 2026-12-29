@@ -109,6 +109,16 @@ function yowl(at, a0) {   // the cat's angry "MRROW!": a rough voice that jumps 
   v.gain.setValueAtTime(0, t0); v.gain.linearRampToValueAtTime(SFX.v.yowl, t0 + 0.04); v.gain.setValueAtTime(SFX.v.yowl, t0 + 0.3); v.gain.linearRampToValueAtTime(0, t0 + 0.56);
   o.connect(f); f.connect(tr); tr.connect(v); v.connect(a.destination); o.start(t0); l.start(t0); o.stop(t0 + 0.6); l.stop(t0 + 0.6);
 }
+function meow(at, a0) {   // the start-page cat's angry "MEEOOW!": longer than the yowl, it opens up from a growl ("m"), rings out ("ee"), then sinks into "ow" and a growl again
+  const a = a0 || ac(); if (!a) return; const t0 = a.currentTime + (at || 0), D = 0.95, o = a.createOscillator(), f1 = a.createBiquadFilter(), f2 = a.createBiquadFilter(), tr = a.createGain(), v = a.createGain(), l = a.createOscillator(), lg = a.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(330, t0); o.frequency.linearRampToValueAtTime(620, t0 + 0.16); o.frequency.linearRampToValueAtTime(660, t0 + 0.4); o.frequency.linearRampToValueAtTime(520, t0 + 0.62); o.frequency.exponentialRampToValueAtTime(230, t0 + D);
+  f1.type = 'bandpass'; f1.Q.value = 2.4; f1.frequency.setValueAtTime(450, t0); f1.frequency.linearRampToValueAtTime(950, t0 + 0.18); f1.frequency.linearRampToValueAtTime(760, t0 + 0.5); f1.frequency.exponentialRampToValueAtTime(420, t0 + D);
+  f2.type = 'bandpass'; f2.Q.value = 3; f2.frequency.setValueAtTime(1100, t0); f2.frequency.linearRampToValueAtTime(2300, t0 + 0.18); f2.frequency.linearRampToValueAtTime(1700, t0 + 0.5); f2.frequency.exponentialRampToValueAtTime(800, t0 + D);
+  l.type = 'sine'; l.frequency.value = 32; lg.gain.setValueAtTime(0.42, t0); lg.gain.linearRampToValueAtTime(0.14, t0 + 0.2); lg.gain.setValueAtTime(0.14, t0 + 0.58); lg.gain.linearRampToValueAtTime(0.45, t0 + D); tr.gain.value = 0.55; l.connect(lg); lg.connect(tr.gain);
+  v.gain.setValueAtTime(0, t0); v.gain.linearRampToValueAtTime(SFX.v.meow, t0 + 0.07); v.gain.setValueAtTime(SFX.v.meow, t0 + 0.6); v.gain.linearRampToValueAtTime(0, t0 + D);
+  o.connect(f1); o.connect(f2); f1.connect(tr); f2.connect(tr); tr.connect(v); v.connect(a.destination); o.start(t0); l.start(t0); o.stop(t0 + D + 0.04); l.stop(t0 + D + 0.04);
+}
+const MENU_MEOW = 0.3;   // the meow starts this long after the start page opens, as the cat pops up
 function bell(f, at, vol) { osc(f, 0.4, 'sine', vol || 0.05, 0, at); osc(f * 2, 0.2, 'sine', (vol || 0.05) * 0.25, 0, at); }
 const LOAD_NOTES = [[0.45, 523], [0.9, 659], [1.35, 784]];   // three calm steps up while the bar fills; the fourth comes when it is full
 const SFX = {
@@ -118,7 +128,7 @@ const SFX = {
   pick() { if (muted) return; bell(784, 0.05); bell(1047, 0.17); },                                     // a cat is chosen: two soft notes
   logo(from) { if (muted) return; for (const [t, f] of LOAD_NOTES) if (t >= from) bell(f, t - from); },   // loading page
   ready() { if (muted) return; bell(1047, 0, 0.055); },                                                 // loading done
-  v: { click: 0.05, yowl: 0.1 }
+  v: { click: 0.05, yowl: 0.1, meow: 0.1 }
 };
 let btnHeld = false, introSnd = false, armed = null, armedId = null;
 const btnSnap = () => state + '|' + paused + '|' + muted;   // every button changes one of these
@@ -845,7 +855,7 @@ const LG = {}; let introT = 0, introFade = 0;
 for (const k in LOGO_SVG) { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 1000; c.getContext('2d').drawImage(im, 0, 0, 1000, 1000); LG[k] = c; }; im.onerror = () => { LG[k] = null; }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(inkArt(LOGO_SVG[k])); }
 const INTRO_LOGO = 0, INTRO_LOAD = 1.8;
 function introLoaded() { return ['star', 'core', 'word'].every(k => k in LG) && LEVELS.every(l => BG[l.room]) && ['body', 'head', 'brows', 'pupils', 'board', 'hands'].every(k => k in MUGL); }
-function introDone() { state = 'menu'; introFade = 1; if (AC && AC.state === 'running') SFX.ready(); }
+function introDone() { state = 'menu'; introFade = 1; if (AC && AC.state === 'running') { SFX.ready(); if (!muted) meow(MENU_MEOW); } }
 function introUpdate(dt) { introT += dt; if (!introSnd) { const a = ac(); if (a && a.state === 'running') { introSnd = true; SFX.logo(introT); } } if (introT > INTRO_LOGO + INTRO_LOAD && (introLoaded() || introT > 12)) introDone(); }
 /* "click to start": browsers stay silent until the first click, so the loading animation and its sound wait for one */
 let gateT = 0, gateHov = false, introRot0 = 0;
@@ -910,7 +920,8 @@ function mugCat(cx, bottom, hpx) {                                             /
   const k = hpx / 5890, w = 4810 * k, x0 = cx - w / 2, y0 = bottom - hpx;
   const part = (name, px, py, dx, dy, rot, sy) => { const c = MUGL[name]; if (!c) return; const ox = (px - 1600) * k, oy = (py - 200) * k; g.save(); g.translate(x0 + ox + dx, y0 + oy + dy); g.rotate(rot); g.scale(1, sy || 1); g.translate(-ox, -oy); g.drawImage(c, 0, 0, w, hpx); g.restore(); };
   const br = Math.sin(T * 3), sh = (T % 4.2) < 0.4 ? Math.sin(T * 55) * 3.5 * (1 - (T % 4.2) / 0.4) : 0;          // a quick furious head shake now and then
-  const hx = snap(T, 1.3, 4) * 2 + sh, hy = snap(T, 1.3, 6) * 2, hr = snap(T, 1.3, 5) * 0.032 + mugLook * 0.012;
+  const mw = state === 'menu' ? menuT - MENU_MEOW - 0.05 : -1, ms = mw > 0 && mw < 0.7 ? Math.sin(mw * 52) * 4.5 * (1 - mw / 0.7) : 0;   // and a hard one with the meow
+  const hx = snap(T, 1.3, 4) * 2 + sh + ms, hy = snap(T, 1.3, 6) * 2, hr = snap(T, 1.3, 5) * 0.032 + mugLook * 0.012;
   const u = (T / 1.6) % 1, tw = u < 0.08 ? u / 0.08 : u < 0.45 ? 1 : u < 0.53 ? 1 - (u - 0.45) / 0.08 : 0;      // the brows slam down, hold, let go
   const bx = snap(T, 1.1, 8) * 2.5, by = snap(T, 1.1, 9) * 2 - br * 1.2, bro = snap(T, 1.1, 7) * 0.04;
   part('body', 4000, 6090, 0, 0, 0, 1 + br * 0.012);
